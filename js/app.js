@@ -40,7 +40,10 @@
     adminTeachersActive: false,
     adminTeacherDetailActive: false,
     adminAllGrades: null,
+    adminAllGradesLoading: null,
     adminTeachersData: null,
+    adminStudentSemester: 'ALL',
+    adminTeacherSemester: 'ALL',
     adminSearchQuery: '',
     adminTeacherSearchQuery: '',
     studentsList: [],
@@ -170,6 +173,7 @@
     btnAdminOverview: document.getElementById('btn-admin-overview'),
     btnAdminTeachers: document.getElementById('btn-admin-teachers'),
     adminStudentControls: document.getElementById('admin-student-controls'),
+    adminStudentSemester: document.getElementById('admin-student-semester'),
     adminStudentSearch: document.getElementById('admin-student-search'),
     adminStudentSelect: document.getElementById('admin-student-select'),
     adminPrevStudent: document.getElementById('admin-prev-student'),
@@ -177,6 +181,7 @@
     adminStudentCounter: document.getElementById('admin-student-counter'),
 
     adminTeacherControls: document.getElementById('admin-teacher-controls'),
+    adminTeacherSemester: document.getElementById('admin-teacher-semester'),
     adminTeacherSearch: document.getElementById('admin-teacher-search'),
     adminTeacherSelect: document.getElementById('admin-teacher-select'),
     adminPrevTeacher: document.getElementById('admin-prev-teacher'),
@@ -791,7 +796,12 @@
       }
     });
 
-    // Buscador y selector de estudiantes en Modo Administrador + Vista General (D)
+    // Buscador, filtro por semestre y selector de estudiantes en Modo Administrador + Vista General (D)
+    el.adminStudentSemester?.addEventListener('change', async (e) => {
+      if (!state.isAdmin) return;
+      await handleAdminStudentSemesterChange(e.target.value || 'ALL');
+    });
+
     el.adminStudentSearch?.addEventListener('input', (e) => {
       state.adminSearchQuery = e.target.value;
       renderAdminToolbar();
@@ -820,8 +830,14 @@
       await syncAdminViewMode();
     });
 
-    el.adminTeachersSemester?.addEventListener('change', () => {
-      renderAdminTeachersOverview();
+    el.adminTeachersSemester?.addEventListener('change', async (e) => {
+      if (!state.isAdmin) return;
+      await handleAdminTeacherSemesterChange(e.target.value || 'ALL');
+    });
+
+    el.adminTeacherSemester?.addEventListener('change', async (e) => {
+      if (!state.isAdmin) return;
+      await handleAdminTeacherSemesterChange(e.target.value || 'ALL');
     });
 
     el.adminTeacherSearch?.addEventListener('input', (e) => {
@@ -844,7 +860,7 @@
     });
 
     el.adminPrevTeacher?.addEventListener('click', async () => {
-      const list = state.adminTeachersData?.teachers || [];
+      const list = getFilteredAdminTeachers();
       if (!state.isAdmin || list.length === 0) return;
       const idx = list.findIndex((t) => t.codigoAcceso === state.teacher?.codigoAcceso);
       const nextIdx = idx <= 0 ? list.length - 1 : idx - 1;
@@ -852,7 +868,7 @@
     });
 
     el.adminNextTeacher?.addEventListener('click', async () => {
-      const list = state.adminTeachersData?.teachers || [];
+      const list = getFilteredAdminTeachers();
       if (!state.isAdmin || list.length === 0) return;
       const idx = list.findIndex((t) => t.codigoAcceso === state.teacher?.codigoAcceso);
       const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
@@ -881,6 +897,15 @@
     });
 
     el.adminOverviewSemester?.addEventListener('change', () => {
+      const semVal = el.adminOverviewSemester.value || 'ALL';
+      state.adminStudentSemester = semVal;
+      if (
+        el.adminStudentSemester &&
+        [...el.adminStudentSemester.options].some((o) => o.value === semVal)
+      ) {
+        el.adminStudentSemester.value = semVal;
+      }
+      renderAdminToolbar();
       populateAdminOverviewSubjects(true);
       renderAdminOverview();
     });
@@ -901,6 +926,7 @@
     });
 
     el.adminStudentSelect.addEventListener('change', async (e) => {
+      if (!e.target.value) return;
       state.adminOverviewActive = false;
       state.adminTeachersActive = false;
       state.adminTeacherDetailActive = false;
@@ -909,17 +935,27 @@
     });
 
     el.adminPrevStudent.addEventListener('click', async () => {
-      if (!state.isAdmin || state.studentsList.length === 0) return;
-      const idx = state.studentsList.findIndex((s) => s.cedula === state.student?.cedula);
-      const nextIdx = idx <= 0 ? state.studentsList.length - 1 : idx - 1;
-      await loadAdminSelectedStudent(state.studentsList[nextIdx].cedula);
+      const list = getFilteredAdminStudents();
+      if (!state.isAdmin || list.length === 0) return;
+      if (state.adminOverviewActive) {
+        state.adminOverviewActive = false;
+        await syncAdminViewMode();
+      }
+      const idx = list.findIndex((s) => s.cedula === state.student?.cedula);
+      const nextIdx = idx <= 0 ? list.length - 1 : idx - 1;
+      await loadAdminSelectedStudent(list[nextIdx].cedula);
     });
 
     el.adminNextStudent.addEventListener('click', async () => {
-      if (!state.isAdmin || state.studentsList.length === 0) return;
-      const idx = state.studentsList.findIndex((s) => s.cedula === state.student?.cedula);
-      const nextIdx = idx < 0 || idx >= state.studentsList.length - 1 ? 0 : idx + 1;
-      await loadAdminSelectedStudent(state.studentsList[nextIdx].cedula);
+      const list = getFilteredAdminStudents();
+      if (!state.isAdmin || list.length === 0) return;
+      if (state.adminOverviewActive) {
+        state.adminOverviewActive = false;
+        await syncAdminViewMode();
+      }
+      const idx = list.findIndex((s) => s.cedula === state.student?.cedula);
+      const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
+      await loadAdminSelectedStudent(list[nextIdx].cedula);
     });
 
     el.btnCancelPasswordChange.addEventListener('click', () => {
@@ -967,9 +1003,17 @@
       state.adminTeachersActive = false;
       state.adminTeacherDetailActive = false;
       state.adminAllGrades = null;
+      state.adminAllGradesLoading = null;
       state.adminTeachersData = null;
+      state.adminStudentSemester = 'ALL';
+      state.adminTeacherSemester = 'ALL';
       state.adminSearchQuery = '';
       state.adminTeacherSearchQuery = '';
+      if (el.adminStudentSemester) el.adminStudentSemester.value = 'ALL';
+      if (el.adminTeacherSemester) el.adminTeacherSemester.value = 'ALL';
+      if (el.adminTeachersSemester) el.adminTeachersSemester.value = 'ALL';
+      if (el.adminStudentSearch) el.adminStudentSearch.value = '';
+      if (el.adminTeacherSearch) el.adminTeacherSearch.value = '';
       state.studentsList = [];
       state.allRecords = [];
       state.filteredRecords = [];
@@ -1198,6 +1242,236 @@
     }
   }
 
+  async function ensureAdminAllGradesLoaded() {
+    if (!state.isAdmin) return null;
+    if (state.adminAllGrades) return state.adminAllGrades;
+    if (!state.adminAllGradesLoading) {
+      state.adminAllGradesLoading = fetchAllGradesForAdmin()
+        .then((grades) => {
+          state.adminAllGrades = grades || [];
+          populateAdminStudentSemesters();
+          renderAdminToolbar();
+          return state.adminAllGrades;
+        })
+        .catch((err) => {
+          state.adminAllGradesLoading = null;
+          throw err;
+        });
+    }
+    return state.adminAllGradesLoading;
+  }
+
+  function populateAdminStudentSemesters() {
+    if (!el.adminStudentSemester || !state.isAdmin) return;
+    const grades = state.adminAllGrades || [];
+    const semMap = new Map();
+    for (const r of grades) {
+      if (typeof r.semestreNum !== 'number') continue;
+      if (!(r.curso === 'SI' || typeof r.calificacion === 'number')) continue;
+      if (!semMap.has(r.semestreNum)) {
+        semMap.set(r.semestreNum, {
+          num: r.semestreNum,
+          label: r.semestreLabel || `${r.semestreNum}° Semestre`,
+          periodo: r.periodo || '',
+          cedulas: new Set(),
+        });
+      }
+      semMap.get(r.semestreNum).cedulas.add(r.cedula);
+    }
+
+    if (semMap.size === 0) return;
+
+    const ordered = [...semMap.values()].sort((a, b) => b.num - a.num);
+    const totalCount = state.studentsList.length;
+    el.adminStudentSemester.innerHTML =
+      `<option value="ALL">Todos los semestres (${totalCount} est.)</option>` +
+      ordered
+        .map(
+          (s) =>
+            `<option value="${s.num}">${escapeHtml(s.label)}${s.periodo ? ` (${escapeHtml(s.periodo)})` : ''} · ${s.cedulas.size} est.</option>`
+        )
+        .join('');
+
+    const validValues = new Set(['ALL', ...ordered.map((s) => String(s.num))]);
+    if (!validValues.has(String(state.adminStudentSemester))) {
+      state.adminStudentSemester = 'ALL';
+    }
+    el.adminStudentSemester.value = String(state.adminStudentSemester);
+  }
+
+  function getFilteredAdminStudents() {
+    let list = state.studentsList || [];
+    const semVal = String(state.adminStudentSemester || 'ALL');
+    if (semVal !== 'ALL') {
+      if (state.adminAllGrades && state.adminAllGrades.length > 0) {
+        const cedSet = new Set(
+          state.adminAllGrades
+            .filter(
+              (r) =>
+                String(r.semestreNum) === semVal &&
+                (r.curso === 'SI' || typeof r.calificacion === 'number')
+            )
+            .map((r) => r.cedula)
+        );
+        list = list.filter((s) => cedSet.has(s.cedula));
+      } else {
+        const semNum = Number(semVal);
+        if (!Number.isNaN(semNum)) {
+          list = list.filter((s) => Number(s.semestreActualNum) >= semNum);
+        }
+      }
+    }
+
+    const q = (state.adminSearchQuery || '').trim().toLowerCase();
+    if (q) {
+      const qDigits = q.replace(/[^\d]/g, '');
+      list = list.filter(
+        (s) =>
+          s.nombreCompleto.toLowerCase().includes(q) ||
+          String(s.cedula).includes(qDigits || q)
+      );
+    }
+    return list;
+  }
+
+  async function handleAdminStudentSemesterChange(semVal) {
+    state.adminStudentSemester = semVal || 'ALL';
+    try {
+      await ensureAdminAllGradesLoaded();
+    } catch {
+      // Mantiene respaldo local si falla la precarga
+    }
+
+    if (
+      el.adminStudentSemester &&
+      [...el.adminStudentSemester.options].some((o) => o.value === state.adminStudentSemester)
+    ) {
+      el.adminStudentSemester.value = state.adminStudentSemester;
+    }
+
+    if (
+      el.adminOverviewSemester &&
+      [...el.adminOverviewSemester.options].some((o) => o.value === state.adminStudentSemester)
+    ) {
+      el.adminOverviewSemester.value = state.adminStudentSemester;
+    }
+
+    renderAdminToolbar();
+
+    if (state.adminOverviewActive) {
+      populateAdminOverviewSubjects(true);
+      renderAdminOverview();
+      return;
+    }
+
+    const filtered = getFilteredAdminStudents();
+    if (filtered.length > 0) {
+      const currentInList = state.student && filtered.some((s) => s.cedula === state.student.cedula);
+      if (!currentInList) {
+        await loadAdminSelectedStudent(filtered[0].cedula);
+        return;
+      }
+      if (state.adminStudentSemester === 'ALL') {
+        state.filters.semester = 'ALL';
+        state.filters.period = 'ALL';
+        if (el.filterSemester) el.filterSemester.value = 'ALL';
+        if (el.filterPeriod) el.filterPeriod.value = 'ALL';
+        applyFiltersAndRender();
+      } else if (state.allRecords.some((r) => String(r.semestreNum) === String(state.adminStudentSemester))) {
+        state.filters.semester = String(state.adminStudentSemester);
+        state.filters.period = 'ALL';
+        if (el.filterSemester) el.filterSemester.value = String(state.adminStudentSemester);
+        if (el.filterPeriod) el.filterPeriod.value = 'ALL';
+        applyFiltersAndRender();
+      }
+    }
+  }
+
+  function getFilteredAdminTeachers() {
+    const data = state.adminTeachersData || { teachers: [], evaluations: [] };
+    let list = data.teachers || [];
+    const semVal = String(state.adminTeacherSemester || 'ALL');
+    if (semVal !== 'ALL') {
+      const codeSet = new Set(
+        (data.evaluations || [])
+          .filter((e) => String(e.semestreNum) === semVal)
+          .map((e) => e.codigoAcceso)
+      );
+      list = list.filter((t) => codeSet.has(t.codigoAcceso));
+    }
+
+    const q = (state.adminTeacherSearchQuery || '').trim().toLowerCase();
+    if (q) {
+      const qDigits = q.replace(/[^\d]/g, '');
+      list = list.filter((t) => {
+        if (t.nombreCompleto.toLowerCase().includes(q)) return true;
+        if (String(t.codigoAcceso).toLowerCase().includes(qDigits || q)) return true;
+        return (data.evaluations || []).some(
+          (e) =>
+            e.codigoAcceso === t.codigoAcceso &&
+            (semVal === 'ALL' || String(e.semestreNum) === semVal) &&
+            e.materia.toLowerCase().includes(q)
+        );
+      });
+    }
+    return list;
+  }
+
+  async function handleAdminTeacherSemesterChange(semVal) {
+    state.adminTeacherSemester = semVal || 'ALL';
+    if (
+      el.adminTeacherSemester &&
+      [...el.adminTeacherSemester.options].some((o) => o.value === state.adminTeacherSemester)
+    ) {
+      el.adminTeacherSemester.value = state.adminTeacherSemester;
+    }
+    if (
+      el.adminTeachersSemester &&
+      [...el.adminTeachersSemester.options].some((o) => o.value === state.adminTeacherSemester)
+    ) {
+      el.adminTeachersSemester.value = state.adminTeacherSemester;
+    }
+
+    renderAdminTeacherControls();
+
+    if (state.adminTeachersActive) {
+      renderAdminTeachersOverview();
+      return;
+    }
+
+    if (state.adminTeacherDetailActive) {
+      const filtered = getFilteredAdminTeachers();
+      if (filtered.length === 0) {
+        state.adminTeacherDetailActive = false;
+        state.adminTeachersActive = true;
+        await syncAdminViewMode();
+        return;
+      }
+      const currentInList =
+        state.teacher && filtered.some((t) => t.codigoAcceso === state.teacher.codigoAcceso);
+      if (!currentInList) {
+        await openAdminTeacherDetail(filtered[0].codigoAcceso);
+        return;
+      }
+      if (state.adminTeacherSemester === 'ALL') {
+        state.teacherFilters.course = 'ALL';
+        if (el.teacherCourseFilter) el.teacherCourseFilter.value = 'ALL';
+      } else {
+        const semCourses = [
+          ...new Set(
+            state.teacherEvaluations
+              .filter((e) => String(e.semestreNum) === String(state.adminTeacherSemester))
+              .map((e) => `${e.semestreNum}||${e.materia}`)
+          ),
+        ];
+        const nextCourse = semCourses.length === 1 ? semCourses[0] : 'ALL';
+        state.teacherFilters.course = nextCourse;
+        if (el.teacherCourseFilter) el.teacherCourseFilter.value = nextCourse;
+      }
+      renderTeacherView();
+    }
+  }
+
   function renderAdminToolbar() {
     if (!state.isAdmin || state.studentsList.length === 0) {
       el.adminToolbar.classList.add('hidden');
@@ -1205,16 +1479,22 @@
     }
 
     el.adminToolbar.classList.remove('hidden');
-    el.adminAccountLabel.textContent = `C.C. ${formatCedula(state.authAccount.cedula)} · ${state.studentsList.length} estudiantes`;
+    const filteredList = getFilteredAdminStudents();
+    const semVal = String(state.adminStudentSemester || 'ALL');
 
-    const q = (state.adminSearchQuery || '').trim().toLowerCase();
-    const filteredList = q
-      ? state.studentsList.filter(
-          (s) =>
-            s.nombreCompleto.toLowerCase().includes(q) ||
-            String(s.cedula).includes(q.replace(/[^\d]/g, '') || q)
-        )
-      : state.studentsList;
+    if (!state.adminTeachersActive && !state.adminTeacherDetailActive && el.adminAccountLabel) {
+      el.adminAccountLabel.textContent =
+        semVal !== 'ALL'
+          ? `C.C. ${formatCedula(state.authAccount.cedula)} · ${filteredList.length} est. (${semVal}° Sem)`
+          : `C.C. ${formatCedula(state.authAccount.cedula)} · ${state.studentsList.length} estudiantes`;
+    }
+
+    if (
+      el.adminStudentSemester &&
+      [...el.adminStudentSemester.options].some((o) => o.value === semVal)
+    ) {
+      el.adminStudentSemester.value = semVal;
+    }
 
     el.adminStudentSelect.innerHTML =
       filteredList.length > 0
@@ -1230,28 +1510,40 @@
       el.adminStudentSelect.value = state.student.cedula;
     }
 
-    const idx = state.studentsList.findIndex((s) => s.cedula === state.student?.cedula);
-    el.adminStudentCounter.textContent = `${idx >= 0 ? idx + 1 : 1} / ${state.studentsList.length}`;
+    const idx = filteredList.findIndex((s) => s.cedula === state.student?.cedula);
+    el.adminStudentCounter.textContent =
+      filteredList.length > 0
+        ? `${idx >= 0 ? idx + 1 : 1} / ${filteredList.length}`
+        : '0 / 0';
   }
 
   function renderAdminTeacherControls() {
     if (!state.isAdmin || !el.adminTeacherSelect) return;
     const allTeachers = state.adminTeachersData?.teachers || [];
-    const q = (state.adminTeacherSearchQuery || '').trim().toLowerCase();
-    const filtered = q
-      ? allTeachers.filter(
-          (t) =>
-            t.nombreCompleto.toLowerCase().includes(q) ||
-            String(t.codigoAcceso).includes(q.replace(/[^\d]/g, '') || q)
-        )
-      : allTeachers;
+    const filtered = getFilteredAdminTeachers();
+    const semVal = String(state.adminTeacherSemester || 'ALL');
 
     if (el.adminAccountLabel) {
-      el.adminAccountLabel.textContent = `C.C. ${formatCedula(state.authAccount.cedula)} · ${allTeachers.length} profesores`;
+      el.adminAccountLabel.textContent =
+        semVal !== 'ALL'
+          ? `C.C. ${formatCedula(state.authAccount.cedula)} · ${filtered.length} prof. (${semVal}° Sem)`
+          : `C.C. ${formatCedula(state.authAccount.cedula)} · ${allTeachers.length} profesores`;
     }
 
+    if (
+      el.adminTeacherSemester &&
+      [...el.adminTeacherSemester.options].some((o) => o.value === semVal)
+    ) {
+      el.adminTeacherSemester.value = semVal;
+    }
+
+    const allOptionLabel =
+      semVal !== 'ALL'
+        ? `Todos los profesores del ${semVal}° Sem (Resumen)`
+        : 'Todos los profesores (Resumen)';
+
     el.adminTeacherSelect.innerHTML =
-      '<option value="ALL">Todos los profesores (Resumen)</option>' +
+      `<option value="ALL">${escapeHtml(allOptionLabel)}</option>` +
       (filtered.length > 0
         ? filtered
             .map(
@@ -1271,11 +1563,11 @@
       el.adminTeacherSelect.value = 'ALL';
     }
 
-    const idx = allTeachers.findIndex((t) => t.codigoAcceso === state.teacher?.codigoAcceso);
+    const idx = filtered.findIndex((t) => t.codigoAcceso === state.teacher?.codigoAcceso);
     if (el.adminTeacherCounter) {
       el.adminTeacherCounter.textContent =
-        state.adminTeacherDetailActive && idx >= 0
-          ? `${idx + 1} / ${allTeachers.length}`
+        state.adminTeacherDetailActive
+          ? `${filtered.length > 0 ? (idx >= 0 ? idx + 1 : 1) : 0} / ${filtered.length}`
           : `${filtered.length} / ${allTeachers.length}`;
     }
   }
@@ -1286,8 +1578,8 @@
     const inTeacherScope = state.adminTeachersActive || state.adminTeacherDetailActive;
     el.adminStudentControls?.classList.toggle('hidden', inTeacherScope);
     el.adminTeacherControls?.classList.toggle('hidden', !inTeacherScope);
-    if (!inTeacherScope && el.adminAccountLabel) {
-      el.adminAccountLabel.textContent = `C.C. ${formatCedula(state.authAccount.cedula)} · ${state.studentsList.length} estudiantes`;
+    if (!inTeacherScope) {
+      renderAdminToolbar();
     }
 
     // 1. Vista Detalle de un Profesor (auditando desde Admin)
@@ -1334,8 +1626,8 @@
           return;
         }
       }
-      renderAdminTeacherControls();
       populateAdminTeachersSemesters();
+      renderAdminTeacherControls();
       renderAdminTeachersOverview();
       return;
     }
@@ -1353,7 +1645,7 @@
         try {
           el.ovCohortTbody.innerHTML =
             '<tr><td colspan="7" class="px-4 py-8 text-center text-xs text-slate-500">Cargando consolidado del curso...</td></tr>';
-          state.adminAllGrades = await fetchAllGradesForAdmin();
+          await ensureAdminAllGradesLoaded();
         } catch (err) {
           showToast(err.message || 'No se pudo cargar el resumen del curso.', 'error');
           state.adminOverviewActive = false;
@@ -1362,6 +1654,13 @@
           el.btnAdminOverview.textContent = 'Resumen por Curso / Materia';
           return;
         }
+      }
+      if (
+        state.adminStudentSemester !== 'ALL' &&
+        el.adminOverviewSemester &&
+        [...el.adminOverviewSemester.options].some((o) => o.value === state.adminStudentSemester)
+      ) {
+        el.adminOverviewSemester.value = state.adminStudentSemester;
       }
       populateAdminOverviewSubjects(false);
       renderAdminOverview();
@@ -1383,20 +1682,44 @@
   // PANEL DE PROFESORES (MODO ADMINISTRADOR) Y DASHBOARD INDIVIDUAL DOCENTE
   // ===========================================================================
   function populateAdminTeachersSemesters() {
-    if (!el.adminTeachersSemester || !state.adminTeachersData) return;
+    if (!state.adminTeachersData) return;
+    const allTeachers = state.adminTeachersData.teachers || [];
     const evals = state.adminTeachersData.evaluations || [];
     const sems = new Map();
     for (const e of evals) {
-      if (!sems.has(e.semestreNum)) sems.set(e.semestreNum, `${e.semestreLabel} (${e.periodo})`);
+      if (!sems.has(e.semestreNum)) {
+        sems.set(e.semestreNum, {
+          label: `${e.semestreLabel} (${e.periodo})`,
+          codes: new Set(),
+        });
+      }
+      sems.get(e.semestreNum).codes.add(e.codigoAcceso);
     }
-    const prev = el.adminTeachersSemester.value || 'ALL';
-    el.adminTeachersSemester.innerHTML =
-      '<option value="ALL">Todos los semestres</option>' +
+
+    const optionsHtml =
+      `<option value="ALL">Todos los semestres (${allTeachers.length} prof.)</option>` +
       [...sems.entries()]
         .sort((a, b) => b[0] - a[0])
-        .map(([num, label]) => `<option value="${num}">${escapeHtml(label)}</option>`)
+        .map(
+          ([num, info]) =>
+            `<option value="${num}">${escapeHtml(info.label)} · ${info.codes.size} prof.</option>`
+        )
         .join('');
-    el.adminTeachersSemester.value = [...sems.keys()].map(String).includes(prev) ? prev : 'ALL';
+
+    const validKeys = new Set(['ALL', ...[...sems.keys()].map(String)]);
+    const targetVal = validKeys.has(String(state.adminTeacherSemester))
+      ? String(state.adminTeacherSemester)
+      : 'ALL';
+    state.adminTeacherSemester = targetVal;
+
+    if (el.adminTeachersSemester) {
+      el.adminTeachersSemester.innerHTML = optionsHtml;
+      el.adminTeachersSemester.value = targetVal;
+    }
+    if (el.adminTeacherSemester) {
+      el.adminTeacherSemester.innerHTML = optionsHtml;
+      el.adminTeacherSemester.value = targetVal;
+    }
   }
 
   function buildAdminTeacherSummaries(semVal) {
@@ -1460,7 +1783,7 @@
 
   function renderAdminTeachersOverview() {
     if (!state.adminTeachersData || !el.atTeachersTbody) return;
-    const semVal = el.adminTeachersSemester?.value || 'ALL';
+    const semVal = state.adminTeacherSemester || el.adminTeachersSemester?.value || 'ALL';
     const { rows, evals } = buildAdminTeacherSummaries(semVal);
 
     const globalAvg =
@@ -1771,6 +2094,19 @@
     el.teacherTempBadge?.classList.toggle('hidden', !t.esCodigoTemporal);
 
     populateTeacherFilters();
+    if (isAdminAudit && state.adminTeacherSemester !== 'ALL') {
+      const semCourses = [
+        ...new Set(
+          state.teacherEvaluations
+            .filter((e) => String(e.semestreNum) === String(state.adminTeacherSemester))
+            .map((e) => `${e.semestreNum}||${e.materia}`)
+        ),
+      ];
+      if (semCourses.length === 1) {
+        state.teacherFilters.course = semCourses[0];
+        if (el.teacherCourseFilter) el.teacherCourseFilter.value = semCourses[0];
+      }
+    }
     renderTeacherView();
     showDashboardOnly();
     ensureRecoveryEmailBanner();
@@ -3075,7 +3411,16 @@
 
     el.ovSubjectsXrayTbody.querySelectorAll('.ov-xray-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (el.adminOverviewSemester) el.adminOverviewSemester.value = btn.dataset.xraySem;
+        const semStr = btn.dataset.xraySem || 'ALL';
+        state.adminStudentSemester = semStr;
+        if (el.adminOverviewSemester) el.adminOverviewSemester.value = semStr;
+        if (
+          el.adminStudentSemester &&
+          [...el.adminStudentSemester.options].some((o) => o.value === semStr)
+        ) {
+          el.adminStudentSemester.value = semStr;
+        }
+        renderAdminToolbar();
         populateAdminOverviewSubjects(false);
         if (el.adminOverviewSubject) el.adminOverviewSubject.value = btn.dataset.xrayKey;
         renderAdminOverview();
@@ -3301,11 +3646,22 @@
 
     renderAdminToolbar();
     populateFilterOptions();
+    if (
+      state.isAdmin &&
+      state.adminStudentSemester !== 'ALL' &&
+      records.some((r) => String(r.semestreNum) === String(state.adminStudentSemester))
+    ) {
+      state.filters.semester = String(state.adminStudentSemester);
+      if (el.filterSemester) el.filterSemester.value = String(state.adminStudentSemester);
+    }
     renderStudentProfile();
     renderPensumProgress();
     updateSortIndicators();
     applyFiltersAndRender();
     ensureCohortAveragesLoaded();
+    if (state.isAdmin && !state.adminAllGrades) {
+      ensureAdminAllGradesLoaded().catch(() => {});
+    }
 
     const audit = getNormalizationAudit();
     if (audit && APP_CONFIG.MODE === 'demo') {
