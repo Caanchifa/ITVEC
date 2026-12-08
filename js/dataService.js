@@ -262,6 +262,123 @@
     return byPregunta;
   }
 
+  function formatTeacherRanking(rows) {
+    const out = { global: null, bySemester: {} };
+    for (const row of rows || []) {
+      const semNum = Number(row.semestre_num);
+      const item = {
+        rank: Number(row.puesto),
+        total: Number(row.total_docentes),
+        avg: row.promedio_docente !== null && row.promedio_docente !== undefined ? Number(row.promedio_docente) : null,
+      };
+      if (semNum === 0) out.global = item;
+      else if (semNum > 0) out.bySemester[semNum] = item;
+    }
+    return out;
+  }
+
+  function formatStudentRanking(rows) {
+    const out = { global: null, bySemester: {} };
+    for (const row of rows || []) {
+      const semNum = Number(row.semestre_num);
+      const item = {
+        rankGrade: row.puesto_calificacion !== null && row.puesto_calificacion !== undefined ? Number(row.puesto_calificacion) : null,
+        rankAtt: row.puesto_asistencia !== null && row.puesto_asistencia !== undefined ? Number(row.puesto_asistencia) : null,
+        total: Number(row.total_estudiantes),
+      };
+      if (semNum === 0) out.global = item;
+      else if (semNum > 0) out.bySemester[semNum] = item;
+    }
+    return out;
+  }
+
+  function computeLocalTeacherRanking(allEvals, cleanCode) {
+    const out = { global: null, bySemester: {} };
+    const rankGroup = (list) => {
+      const byCode = new Map();
+      for (const e of list) {
+        if (!byCode.has(e.codigoAcceso)) byCode.set(e.codigoAcceso, []);
+        byCode.get(e.codigoAcceso).push(e.promedio);
+      }
+      const arr = [...byCode.entries()]
+        .map(([code, vals]) => ({
+          code,
+          avg: Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)),
+        }))
+        .sort((a, b) => b.avg - a.avg);
+      let prevAvg = null;
+      let prevRank = 0;
+      arr.forEach((item, idx) => {
+        item.rank = prevAvg !== null && item.avg === prevAvg ? prevRank : idx + 1;
+        prevAvg = item.avg;
+        prevRank = item.rank;
+      });
+      const mine = arr.find((x) => x.code === cleanCode);
+      return mine ? { rank: mine.rank, total: arr.length, avg: mine.avg } : null;
+    };
+
+    out.global = rankGroup(allEvals);
+    const sems = [...new Set(allEvals.filter((e) => e.codigoAcceso === cleanCode).map((e) => e.semestreNum))];
+    for (const sem of sems) {
+      const res = rankGroup(allEvals.filter((e) => e.semestreNum === sem));
+      if (res) out.bySemester[sem] = res;
+    }
+    return out;
+  }
+
+  function computeLocalStudentRanking(allRecords, cedula) {
+    const out = { global: null, bySemester: {} };
+    const graded = (allRecords || []).filter(
+      (r) => r.semestreNum <= 5 && (r.curso === 'SI' || typeof r.calificacion === 'number') && typeof r.calificacion === 'number'
+    );
+    const rankCohort = (list, useStored) => {
+      const byCed = new Map();
+      for (const r of list) {
+        if (!byCed.has(r.cedula)) byCed.set(r.cedula, []);
+        byCed.get(r.cedula).push(r);
+      }
+      const rows = [...byCed.entries()].map(([ced, recs]) => {
+        const avgG = Number((recs.reduce((s, x) => s + x.calificacion, 0) / recs.length).toFixed(2));
+        const attRecs = recs.filter((x) => typeof x.asistencia === 'number');
+        const avgA = attRecs.length ? Number((attRecs.reduce((s, x) => s + x.asistencia, 0) / attRecs.length).toFixed(2)) : null;
+        const storedG = useStored ? recs.find((x) => typeof x.rankingSemestre === 'number')?.rankingSemestre ?? null : null;
+        const storedA = useStored ? recs.find((x) => typeof x.rankingAsistencia === 'number')?.rankingAsistencia ?? null : null;
+        return { ced, avgG, avgA, storedG, storedA };
+      });
+      const byG = [...rows].sort((a, b) => b.avgG - a.avgG);
+      let pVal = null;
+      let pRank = 0;
+      byG.forEach((x, idx) => {
+        x.calcG = pVal !== null && x.avgG === pVal ? pRank : idx + 1;
+        pVal = x.avgG;
+        pRank = x.calcG;
+      });
+      const byA = [...rows].filter((x) => x.avgA !== null).sort((a, b) => b.avgA - a.avgA);
+      pVal = null;
+      pRank = 0;
+      byA.forEach((x, idx) => {
+        x.calcA = pVal !== null && x.avgA === pVal ? pRank : idx + 1;
+        pVal = x.avgA;
+        pRank = x.calcA;
+      });
+      const mine = rows.find((x) => x.ced === cedula);
+      if (!mine) return null;
+      return {
+        rankGrade: mine.storedG ?? mine.calcG ?? null,
+        rankAtt: mine.storedA ?? mine.calcA ?? null,
+        total: rows.length,
+      };
+    };
+
+    out.global = rankCohort(graded, false);
+    const mySems = [...new Set(graded.filter((r) => r.cedula === cedula).map((r) => r.semestreNum))];
+    for (const sem of mySems) {
+      const res = rankCohort(graded.filter((r) => r.semestreNum === sem), true);
+      if (res) out.bySemester[sem] = res;
+    }
+    return out;
+  }
+
   /**
    * Obtiene los promedios anónimos de la cohorte por asignatura y semestre (E1).
    */
@@ -320,6 +437,7 @@
         qBenchResp,
         impactResp,
         commentsResp,
+        rankResp,
       ] = await Promise.all([
         client.from('profesores').select('*').eq('codigo_acceso', cleanCode).single(),
         client
@@ -338,6 +456,7 @@
           .eq('codigo_acceso', cleanCode)
           .order('semestre_num', { ascending: false })
           .order('id', { ascending: true }),
+        client.rpc('get_ranking_docente', { p_codigo_acceso: cleanCode }),
       ]);
 
       if (errProf || !prof) {
@@ -354,6 +473,7 @@
         questionBenchmarks: qBenchResp.error ? {} : formatQuestionBenchmarks(qBenchResp.data),
         courseImpacts: impactResp.error ? [] : (impactResp.data || []).map(mapImpactRow),
         comments: commentsResp.error ? [] : (commentsResp.data || []).map(mapCommentRow),
+        ranking: rankResp.error ? { global: null, bySemester: {} } : formatTeacherRanking(rankResp.data),
       };
     }
 
@@ -399,6 +519,7 @@
       questionBenchmarks,
       courseImpacts: [],
       comments,
+      ranking: computeLocalTeacherRanking(allEvals, cleanCode),
     };
   }
 
@@ -666,7 +787,7 @@
   async function fetchStudentBundle(cedula) {
     if (APP_CONFIG.MODE === 'supabase') {
       const client = getSupabaseClient();
-      const [{ data: student, error: errStu }, { data: rows, error: errRows }] = await Promise.all([
+      const [{ data: student, error: errStu }, { data: rows, error: errRows }, rankResp] = await Promise.all([
         client.from('estudiantes').select('*').eq('cedula', cedula).single(),
         client
           .from('calificaciones')
@@ -674,6 +795,7 @@
           .eq('cedula', cedula)
           .order('semestre_num', { ascending: true })
           .order('materia', { ascending: true }),
+        client.rpc('get_ranking_estudiante', { p_cedula: cedula }),
       ]);
 
       if (errStu || !student) {
@@ -706,6 +828,7 @@
           rankingAsistencia: r.ranking_asistencia ?? null,
           habilito: r.habilito ?? null,
         })),
+        ranking: rankResp.error ? { global: null, bySemester: {} } : formatStudentRanking(rankResp.data),
       };
     }
 
@@ -715,7 +838,11 @@
     }
     const records = activeLocalDataset.records.filter((r) => r.cedula === cedula);
 
-    return { student, records };
+    return {
+      student,
+      records,
+      ranking: computeLocalStudentRanking(activeLocalDataset.records, cedula),
+    };
   }
 
   function getDemoHints() {

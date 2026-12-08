@@ -57,7 +57,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261208120117" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261208122242" />
 </head>
 <body class="min-h-screen antialiased">
 
@@ -1233,6 +1233,13 @@
                 ← Volver a Panel de Profesores
               </button>
               <div
+                id="teacher-ranking-box"
+                class="rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[175px]"
+              >
+                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking Docente</span>
+                <span class="text-lg font-black text-amber-900">—</span>
+              </div>
+              <div
                 id="teacher-tier-badge"
                 class="rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
               >
@@ -1498,6 +1505,13 @@
                 <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
                 <span>Activo</span>
               </span>
+            </div>
+            <div
+              id="student-ranking-box"
+              class="rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[175px]"
+            >
+              <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking en Curso</span>
+              <span class="text-lg font-black text-amber-900">—</span>
             </div>
             <div
               id="student-performance-box"
@@ -1809,10 +1823,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261208120117"></script>
-  <script src="./js/normalizer.js?v=20261208120117"></script>
-  <script src="./js/dataService.js?v=20261208120117"></script>
-  <script src="./js/pdfGenerator.js?v=20261208120117"></script>
-  <script src="./js/app.js?v=20261208120117"></script>
+  <script src="./js/logoAsset.js?v=20261208122242"></script>
+  <script src="./js/normalizer.js?v=20261208122242"></script>
+  <script src="./js/dataService.js?v=20261208122242"></script>
+  <script src="./js/pdfGenerator.js?v=20261208122242"></script>
+  <script src="./js/app.js?v=20261208122242"></script>
 </body>
 </html>

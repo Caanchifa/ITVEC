@@ -49,12 +49,14 @@
     studentsList: [],
     allRecords: [],
     filteredRecords: [],
+    studentRanking: { global: null, bySemester: {} },
     teacher: null,
     teacherEvaluations: [],
     teacherBenchmarks: { global: null, byTipo: {} },
     teacherQuestionBenchmarks: {},
     teacherCourseImpacts: [],
     teacherComments: [],
+    teacherRanking: { global: null, bySemester: {} },
     cohortAveragesLoaded: false,
     cohortAveragesMap: new Map(),
     teacherFilters: {
@@ -212,6 +214,7 @@
     teacherIdLabel: document.getElementById('teacher-id-label'),
     teacherCode: document.getElementById('teacher-code'),
     teacherTempBadge: document.getElementById('teacher-temp-badge'),
+    teacherRankingBox: document.getElementById('teacher-ranking-box'),
     teacherTierBadge: document.getElementById('teacher-tier-badge'),
     btnBackToAdminTeachers: document.getElementById('btn-back-to-admin-teachers'),
     teacherCourseFilter: document.getElementById('teacher-course-filter'),
@@ -291,6 +294,7 @@
     studentSemester: document.getElementById('student-semester'),
     studentPeriod: document.getElementById('student-period'),
     studentStatusBadge: document.getElementById('student-status-badge'),
+    studentRankingBox: document.getElementById('student-ranking-box'),
     studentPerformanceBox: document.getElementById('student-performance-box'),
 
     filterSemester: document.getElementById('filter-semester'),
@@ -805,12 +809,19 @@
               teacher: state.teacher,
               evaluations: state.teacherEvaluations,
               benchmarks: state.teacherBenchmarks,
+              questionBenchmarks: state.teacherQuestionBenchmarks,
               courseImpacts: state.teacherCourseImpacts,
+              comments: state.teacherComments,
+              ranking: state.teacherRanking,
             },
             false
           );
         } else {
-          enterDashboard({ student: state.student, records: state.allRecords });
+          enterDashboard({
+            student: state.student,
+            records: state.allRecords,
+            ranking: state.studentRanking,
+          });
         }
         showToast(
           wasVoluntary
@@ -1053,10 +1064,12 @@
       state.studentsList = [];
       state.allRecords = [];
       state.filteredRecords = [];
+      state.studentRanking = { global: null, bySemester: {} };
       state.teacher = null;
       state.teacherEvaluations = [];
       state.teacherBenchmarks = { global: null, byTipo: {} };
       state.teacherCourseImpacts = [];
+      state.teacherRanking = { global: null, bySemester: {} };
       state.mustChangePassword = false;
       state.passwordChangeIsVoluntary = false;
       state.recoveryEmail = null;
@@ -1157,6 +1170,7 @@
             questionBenchmarks: state.teacherQuestionBenchmarks,
             courseImpacts: state.teacherCourseImpacts,
             comments: state.teacherComments,
+            ranking: state.teacherRanking,
             selectedCourseKey: state.teacherFilters.course,
           });
           showToast(`Informe de Evaluación Docente de ${state.teacher.nombreCompleto} descargado.`, 'success');
@@ -1185,6 +1199,7 @@
           allRecords: state.allRecords,
           selectedSemester: targetSemNum,
           cohortAveragesMap: state.cohortAveragesMap,
+          studentRanking: state.studentRanking,
           kpis,
           scopeLabel,
         });
@@ -1210,6 +1225,7 @@
         await generateFullHistoryPdf({
           student: state.student,
           allRecords: state.allRecords,
+          studentRanking: state.studentRanking,
         });
         showToast('Historial Académico Completo descargado en PDF.', 'success');
       } catch (err) {
@@ -1232,11 +1248,15 @@
     state.isTeacher = Boolean(bundle.isTeacher);
     state.student = bundle.student || null;
     state.allRecords = bundle.records || [];
+    state.studentRanking = bundle.ranking && !bundle.isTeacher ? bundle.ranking : { global: null, bySemester: {} };
     state.studentsList = bundle.studentsList || [];
     state.teacher = bundle.teacher || null;
     state.teacherEvaluations = bundle.evaluations || [];
     state.teacherBenchmarks = bundle.benchmarks || { global: null, byTipo: {} };
+    state.teacherQuestionBenchmarks = bundle.questionBenchmarks || {};
     state.teacherCourseImpacts = bundle.courseImpacts || [];
+    state.teacherComments = bundle.comments || [];
+    state.teacherRanking = bundle.ranking && bundle.isTeacher ? bundle.ranking : { global: null, bySemester: {} };
     state.authAccount = bundle.authAccount || {
       cedula: bundle.teacher?.codigoAcceso || bundle.student?.cedula || '',
       nombreCompleto: bundle.teacher?.nombreCompleto || bundle.student?.nombreCompleto || '',
@@ -1930,6 +1950,7 @@
             questionBenchmarks: bundle.questionBenchmarks,
             courseImpacts: bundle.courseImpacts,
             comments: bundle.comments,
+            ranking: bundle.ranking,
             selectedCourseKey: 'ALL',
           });
           showToast(`PDF docente de ${bundle.teacher.nombreCompleto} descargado.`, 'success');
@@ -2088,6 +2109,7 @@
     state.teacherQuestionBenchmarks = bundle.questionBenchmarks || {};
     state.teacherCourseImpacts = bundle.courseImpacts || [];
     state.teacherComments = bundle.comments || [];
+    state.teacherRanking = bundle.ranking || { global: null, bySemester: {} };
     state.teacherFilters = { course: 'ALL', dimension: 'ALL' };
 
     if (!isAdminAudit) {
@@ -2275,6 +2297,9 @@
 
     if (el.teacherTierBadge) {
       renderBannerPerformanceBox(el.teacherTierBadge, avg, 'Desempeño Docente');
+    }
+    if (el.teacherRankingBox) {
+      renderTeacherRankingBox(courseFilter);
     }
     if (el.tKpiAvg) el.tKpiAvg.textContent = avg !== null ? avg.toFixed(2) : '—';
     if (el.tKpiAvgSub) {
@@ -3687,9 +3712,12 @@
     }
   }
 
-  function enterDashboard({ student, records }) {
+  function enterDashboard({ student, records, ranking }) {
     state.student = student;
     state.allRecords = records;
+    if (ranking) {
+      state.studentRanking = ranking;
+    }
     state.filters = { semester: 'ALL', period: 'ALL', status: 'ALL', search: '' };
     state.sort = { key: 'semestreNum', dir: 'asc' };
 
@@ -4007,6 +4035,9 @@
         kpis.avgGrade,
         isFiltered ? 'Desempeño Filtrado' : 'Desempeño General'
       );
+    }
+    if (el.studentRankingBox) {
+      renderStudentRankingBox(kpis);
     }
   }
 
@@ -4732,6 +4763,176 @@
           ${score.toFixed(2)} / 5.00
         </span>
       </div>`;
+  }
+
+  function renderBannerRankingBox(container, { caption, rank, total, unitLabel, subline }) {
+    if (!container) return;
+    if (rank === null || rank === undefined || !Number.isFinite(Number(rank))) {
+      container.className =
+        'rounded-2xl px-4 py-2.5 border-2 border-white/30 bg-white/15 text-white shadow-lg min-w-[170px]';
+      container.innerHTML = `
+        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-100">${escapeHtml(caption)}</span>
+        <div class="mt-0.5 text-sm font-bold text-white/90">Sin ranking</div>`;
+      return;
+    }
+
+    const rNum = Number(rank);
+    const isTop3 = rNum >= 1 && rNum <= 3;
+    const boxCls = isTop3
+      ? 'bg-gradient-to-br from-[#FEF3C7] via-[#FDE68A] to-[#FCD34D] border-[#D97706] text-[#78350F] ring-amber-200/75'
+      : 'bg-gradient-to-br from-amber-50 via-white to-amber-50/95 border-amber-400 text-[#1E3A8A] ring-white/45';
+    const iconColor = isTop3 ? 'text-[#B45309]' : 'text-[#D97706]';
+    const captionColor = isTop3 ? 'text-[#92400E]' : 'text-[#B45309]';
+    const subColor = isTop3 ? 'text-[#78350F]/90' : 'text-slate-600';
+    const topBadge = isTop3
+      ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-[#B45309] text-white shadow-sm">Top 3</span>'
+      : '';
+    const denomHtml =
+      total && Number.isFinite(Number(total))
+        ? `<span class="text-xs font-extrabold opacity-80">de ${Number(total)} ${escapeHtml(unitLabel || '')}</span>`
+        : '';
+
+    container.className = `rounded-2xl px-4 py-2 border-2 shadow-lg ring-2 min-w-[180px] transition-all ${boxCls}`;
+    container.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider ${captionColor}">
+          <svg class="w-3.5 h-3.5 shrink-0 ${iconColor}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M5 3h14v2h2a1 1 0 011 1v2a5 5 0 01-4.5 4.97A6.01 6.01 0 0113 15.92V19h4v2H7v-2h4v-3.08A6.01 6.01 0 016.5 12.97 5 5 0 012 8V6a1 1 0 011-1h2V3zm-1 4v1a3 3 0 002.1 2.86A5.99 5.99 0 016 9V7H4zm14 0v2c0 .65-.1 1.28-.28 1.86A3 3 0 0020 8V7h-2z"/>
+          </svg>
+          <span>${escapeHtml(caption)}</span>
+        </span>
+        ${topBadge}
+      </div>
+      <div class="flex items-baseline gap-1.5 mt-0.5">
+        <span class="text-xl sm:text-2xl font-black tracking-tight leading-none">#${rNum}</span>
+        ${denomHtml}
+      </div>
+      ${subline ? `<div class="text-[10px] font-bold mt-0.5 leading-tight ${subColor}">${escapeHtml(subline)}</div>` : ''}`;
+  }
+
+  function renderStudentRankingBox(kpis) {
+    if (!el.studentRankingBox) return;
+    const sr = state.studentRanking || { global: null, bySemester: {} };
+    const semFilter = state.filters.semester;
+    const periodFilter = state.filters.period;
+
+    let activeSemNum = null;
+    if (semFilter !== 'ALL') {
+      activeSemNum = Number(semFilter);
+    } else if (periodFilter !== 'ALL') {
+      const match = state.allRecords.find((r) => r.periodo === periodFilter);
+      if (match) activeSemNum = match.semestreNum;
+    }
+
+    const semKeys = Object.keys(sr.bySemester || {})
+      .map(Number)
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => b - a);
+    const latestSemNum = semKeys[0] ?? null;
+
+    if (activeSemNum !== null) {
+      const semInfo = sr.bySemester?.[activeSemNum] || null;
+      const rankGrade = semInfo?.rankGrade ?? kpis?.ranking ?? null;
+      const total = semInfo?.total ?? null;
+      const rankAtt =
+        semInfo?.rankAtt ??
+        state.allRecords.find((r) => r.semestreNum === activeSemNum && typeof r.rankingAsistencia === 'number')
+          ?.rankingAsistencia ??
+        null;
+      const parts = [];
+      if (rankAtt !== null) parts.push(`Asist. #${rankAtt}`);
+      if (sr.global?.rankGrade) parts.push(`General: #${sr.global.rankGrade} de ${sr.global.total}`);
+      renderBannerRankingBox(el.studentRankingBox, {
+        caption: `Ranking ${activeSemNum}° Sem`,
+        rank: rankGrade,
+        total,
+        unitLabel: 'est.',
+        subline: parts.join(' · '),
+      });
+      return;
+    }
+
+    // Vista general ("Todos los semestres"): priorizar Ranking General Acumulado + sub-referencia del último semestre
+    if (sr.global && sr.global.rankGrade !== null) {
+      const parts = [];
+      if (latestSemNum !== null && sr.bySemester[latestSemNum]?.rankGrade) {
+        const lInfo = sr.bySemester[latestSemNum];
+        parts.push(`${latestSemNum}° Sem: #${lInfo.rankGrade} de ${lInfo.total}`);
+      } else if (sr.global.rankAtt) {
+        parts.push(`Asist. #${sr.global.rankAtt}`);
+      }
+      renderBannerRankingBox(el.studentRankingBox, {
+        caption: 'Ranking General',
+        rank: sr.global.rankGrade,
+        total: sr.global.total,
+        unitLabel: 'est.',
+        subline: parts.join(' · '),
+      });
+      return;
+    }
+
+    // Respaldo con ranking del último semestre disponible en calificaciones
+    const fallbackRec = [...state.allRecords]
+      .filter((r) => typeof r.rankingSemestre === 'number')
+      .sort((a, b) => b.semestreNum - a.semestreNum)[0];
+    renderBannerRankingBox(el.studentRankingBox, {
+      caption: fallbackRec ? `Ranking ${fallbackRec.semestreNum}° Sem` : 'Ranking en Curso',
+      rank: fallbackRec?.rankingSemestre ?? kpis?.ranking ?? null,
+      total: fallbackRec ? sr.bySemester?.[fallbackRec.semestreNum]?.total ?? null : null,
+      unitLabel: 'est.',
+      subline: fallbackRec?.rankingAsistencia ? `Asist. #${fallbackRec.rankingAsistencia}` : '',
+    });
+  }
+
+  function renderTeacherRankingBox(courseFilter) {
+    if (!el.teacherRankingBox) return;
+    const tr = state.teacherRanking || { global: null, bySemester: {} };
+    let activeSemNum = null;
+    if (courseFilter && courseFilter !== 'ALL') {
+      const parsed = Number(String(courseFilter).split('||')[0]);
+      if (!Number.isNaN(parsed) && parsed > 0) activeSemNum = parsed;
+    }
+
+    const semKeys = Object.keys(tr.bySemester || {})
+      .map(Number)
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => b - a);
+    const latestSemNum = semKeys[0] ?? null;
+
+    if (activeSemNum !== null && tr.bySemester?.[activeSemNum]) {
+      const sInfo = tr.bySemester[activeSemNum];
+      renderBannerRankingBox(el.teacherRankingBox, {
+        caption: `Ranking ${activeSemNum}° Sem`,
+        rank: sInfo.rank,
+        total: sInfo.total,
+        unitLabel: 'prof.',
+        subline: tr.global ? `Global ITVEC: #${tr.global.rank} de ${tr.global.total}` : 'Evaluación docente',
+      });
+      return;
+    }
+
+    if (tr.global) {
+      const subline =
+        latestSemNum !== null && tr.bySemester[latestSemNum]
+          ? `${latestSemNum}° Sem: #${tr.bySemester[latestSemNum].rank} de ${tr.bySemester[latestSemNum].total}`
+          : 'Escalafón institucional ITVEC';
+      renderBannerRankingBox(el.teacherRankingBox, {
+        caption: 'Ranking Docente',
+        rank: tr.global.rank,
+        total: tr.global.total,
+        unitLabel: 'prof.',
+        subline,
+      });
+      return;
+    }
+
+    renderBannerRankingBox(el.teacherRankingBox, {
+      caption: 'Ranking Docente',
+      rank: null,
+      total: null,
+      unitLabel: 'prof.',
+      subline: '',
+    });
   }
 
   function renderPerformanceBadge(score) {

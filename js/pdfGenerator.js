@@ -678,9 +678,107 @@
   }
 
   /**
+   * Tarjeta notoria de Ranking (dorada/ámbar) dentro de la ficha de perfil del PDF
+   */
+  function drawPdfRankingCard(doc, x, y, w, h, { title, rank, total, unitLabel, subline }) {
+    const hasRank = rank !== null && rank !== undefined && Number.isFinite(Number(rank));
+    const rNum = hasRank ? Number(rank) : null;
+    const isTop3 = hasRank && rNum >= 1 && rNum <= 3;
+
+    const fill = !hasRank ? [248, 250, 252] : isTop3 ? [254, 243, 199] : [255, 251, 235];
+    const border = !hasRank ? BORDER : isTop3 ? [217, 119, 6] : [245, 158, 11];
+    const accent = !hasRank ? SLATE_MUTED : isTop3 ? [180, 83, 9] : [217, 119, 6];
+    const numColor = !hasRank ? SLATE_MUTED : isTop3 ? [120, 53, 15] : NAVY;
+
+    doc.setFillColor(...fill);
+    doc.setDrawColor(...border);
+    doc.setLineWidth(isTop3 ? 0.7 : 0.55);
+    doc.roundedRect(x, y, w, h, 2.0, 2.0, 'FD');
+
+    // Franja superior dorada de acento
+    doc.setFillColor(...border);
+    doc.roundedRect(x, y, w, 2.0, 1.0, 1.0, 'F');
+    doc.rect(x, y + 1.0, w, 1.0, 'F');
+
+    // Título superior + insignia TOP 3 si aplica (sin superposición)
+    const upperTitle = String(title || 'RANKING').toUpperCase();
+    if (isTop3) {
+      const badgeW = 9.8;
+      const badgeX = x + w - badgeW - 1.5;
+      const badgeY = y + 2.7;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.5);
+      doc.setTextColor(...accent);
+      const shortTitle = upperTitle.length > 14 ? `${upperTitle.slice(0, 13)}.` : upperTitle;
+      doc.text(shortTitle, x + 2.0, y + 5.1, { align: 'left' });
+
+      doc.setFillColor(180, 83, 9);
+      doc.roundedRect(badgeX, badgeY, badgeW, 3.2, 0.8, 0.8, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(4.8);
+      doc.setTextColor(255, 255, 255);
+      doc.text('TOP 3', badgeX + badgeW / 2, badgeY + 2.35, { align: 'center' });
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.0);
+      doc.setTextColor(...accent);
+      doc.text(upperTitle, x + w / 2, y + 5.2, { align: 'center' });
+    }
+
+    if (!hasRank) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(...SLATE_MUTED);
+      doc.text('N/A', x + w / 2, y + h * 0.62, { align: 'center' });
+      return;
+    }
+
+    // Número de ranking grande y notorio
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14.5);
+    doc.setTextColor(...numColor);
+    const rankMain = `#${rNum}`;
+    const denom = total && Number.isFinite(Number(total)) ? ` / ${Number(total)}` : '';
+    const mainWidth = doc.getTextWidth(rankMain);
+    doc.setFontSize(7.6);
+    const denomWidth = denom ? doc.getTextWidth(denom) : 0;
+    const startX = x + (w - (mainWidth + denomWidth)) / 2;
+
+    doc.setFontSize(14.5);
+    doc.setTextColor(...numColor);
+    doc.text(rankMain, startX, y + 12.6);
+
+    if (denom) {
+      doc.setFontSize(7.6);
+      doc.setTextColor(...accent);
+      doc.text(denom, startX + mainWidth, y + 12.2);
+    }
+
+    // Subtítulo contextual (unidad / asistencia / global)
+    const subParts = [];
+    if (unitLabel && denom) subParts.push(unitLabel);
+    if (subline) subParts.push(subline);
+    const subText = subParts.join(' · ');
+    if (subText) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.9);
+      doc.setTextColor(...(isTop3 ? [120, 53, 15] : SLATE_DARK));
+      const trimmed = subText.length > 26 ? `${subText.slice(0, 25)}…` : subText;
+      doc.text(trimmed, x + w / 2, y + h - 2.3, { align: 'center' });
+    }
+  }
+
+  /**
    * Función principal exportada (asíncrona para cargar la foto oficial del estudiante bajo demanda)
    */
-  async function generateAcademicPdf({ student, records, allRecords, selectedSemester, cohortAveragesMap }) {
+  async function generateAcademicPdf({
+    student,
+    records,
+    allRecords,
+    selectedSemester,
+    cohortAveragesMap,
+    studentRanking,
+  }) {
     if (!global.jspdf || !global.jspdf.jsPDF) {
       throw new Error('La librería jsPDF no está disponible.');
     }
@@ -710,7 +808,8 @@
         `No hay asignaturas cursadas con calificación en ${target.semLabel} (${target.periodo}) para generar el informe.`
       );
     }
-    const cohortSize = COHORT_SIZE_BY_SEMESTER[target.semNum] || COHORT_SIZE_DEFAULT;
+    const semRankInfo = studentRanking?.bySemester?.[target.semNum] || null;
+    const cohortSize = semRankInfo?.total || COHORT_SIZE_BY_SEMESTER[target.semNum] || COHORT_SIZE_DEFAULT;
     const avgGrade = mean(gradedTarget.map((r) => r.calificacion));
     const gradeTier = classifyGrade(avgGrade);
 
@@ -721,10 +820,10 @@
     const avgAbsence = avgAtt !== null ? Math.max(0, 100 - avgAtt) : null;
 
     const rankGradeRec = targetRecs.find((r) => typeof r.rankingSemestre === 'number');
-    const rankGrade = rankGradeRec ? rankGradeRec.rankingSemestre : null;
+    const rankGrade = rankGradeRec ? rankGradeRec.rankingSemestre : semRankInfo?.rankGrade ?? null;
 
     const rankAttRec = targetRecs.find((r) => typeof r.rankingAsistencia === 'number');
-    const rankAtt = rankAttRec ? rankAttRec.rankingAsistencia : null;
+    const rankAtt = rankAttRec ? rankAttRec.rankingAsistencia : semRankInfo?.rankAtt ?? null;
 
     const now = new Date();
     const emissionDate = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long' }).format(now);
@@ -823,35 +922,66 @@
       doc.text('Fotografía', photoX + photoW / 2, photoY + 17.8, { align: 'center' });
     }
 
-    const infoX = photoX + photoW + 5;
+    const infoX = photoX + photoW + 4.5;
+    const maxNameW = 72;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
+    doc.setFontSize(7.0);
     doc.setTextColor(...SLATE_MUTED);
-    doc.text('NOMBRE DEL ESTUDIANTE', infoX, y + 6.5);
-    doc.text('NÚMERO DE IDENTIFICACIÓN', infoX + 95, y + 6.5);
+    doc.text('ESTUDIANTE', infoX, y + 6.2);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11.5);
+    doc.setFontSize(10.8);
     doc.setTextColor(...SLATE_DARK);
-    doc.text(student.nombreCompleto, infoX, y + 12.2);
-    doc.text(`C.C. ${formatCedula(student.cedula)}`, infoX + 95, y + 12.2);
+    const stuNameLines = doc.splitTextToSize(student.nombreCompleto, maxNameW);
+    doc.text(stuNameLines[0], infoX, y + 11.4);
+    if (stuNameLines.length > 1) {
+      doc.setFontSize(9.2);
+      doc.text(stuNameLines[1], infoX, y + 15.4);
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.0);
+    doc.setTextColor(...NAVY);
+    doc.text(`C.C. ${formatCedula(student.cedula)}`, infoX, y + (stuNameLines.length > 1 ? 19.6 : 16.4));
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(7.6);
     doc.setTextColor(...SLATE_MUTED);
-    doc.text(`Semestre evaluado: ${target.semLabel} (${target.periodo})`, infoX, y + 19.5);
+    doc.text(
+      `${target.semLabel} (${target.periodo})`,
+      infoX,
+      y + (stuNameLines.length > 1 ? 23.2 : 21.0)
+    );
 
-    // Badge de nivel de desempeño general (destacado)
+    // Tarjeta notoria de RANKING en la ficha del estudiante
+    const rankBoxX = infoX + 75.5;
+    const rankBoxW = 37.5;
+    const rankSub = rankAtt !== null ? `Asist. #${rankAtt}` : studentRanking?.global?.rankGrade ? `Gral #${studentRanking.global.rankGrade}/${studentRanking.global.total}` : 'En el curso';
+    drawPdfRankingCard(doc, rankBoxX, y + 2.8, rankBoxW, 20.4, {
+      title: `RANKING ${target.semNum}° SEM`,
+      rank: rankGrade,
+      total: cohortSize,
+      unitLabel: 'est.',
+      subline: rankSub,
+    });
+
+    // Tarjeta destacada de Nivel de Desempeño
+    const perfBoxX = rankBoxX + rankBoxW + 2.8;
+    const perfBoxW = marginX + contentW - perfBoxX - 3.0;
     doc.setFillColor(...gradeTier.fill);
     doc.setDrawColor(...gradeTier.bar);
     doc.setLineWidth(0.6);
-    doc.roundedRect(infoX + 93, y + 14.4, 58, 8.0, 1.8, 1.8, 'FD');
+    doc.roundedRect(perfBoxX, y + 2.8, perfBoxW, 20.4, 2.0, 2.0, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(6.2);
     doc.setTextColor(...gradeTier.text);
+    doc.text('DESEMPEÑO GENERAL', perfBoxX + perfBoxW / 2, y + 7.2, { align: 'center' });
+    doc.setFontSize(10.8);
+    doc.text(gradeTier.label, perfBoxX + perfBoxW / 2, y + 13.6, { align: 'center' });
+    doc.setFontSize(8.5);
     doc.text(
-      `Desempeño: ${gradeTier.label}${avgGrade !== null ? ` (${avgGrade.toFixed(2)})` : ''}`,
-      infoX + 122,
+      avgGrade !== null ? `${avgGrade.toFixed(2)} / 5.00` : 'Sin nota',
+      perfBoxX + perfBoxW / 2,
       y + 19.6,
       { align: 'center' }
     );
@@ -1428,7 +1558,7 @@
   /**
    * Generador de Sábana / Historial Académico Completo (1° a 6° Semestre + Avance de Pensum — G)
    */
-  async function generateFullHistoryPdf({ student, allRecords }) {
+  async function generateFullHistoryPdf({ student, allRecords, studentRanking }) {
     if (!global.jspdf || !global.jspdf.jsPDF) {
       throw new Error('La librería jsPDF no está disponible.');
     }
@@ -1546,31 +1676,93 @@
       });
     }
 
-    const infoX = photoX + photoW + 5;
+    const infoX = photoX + photoW + 4.5;
+    const maxNameW = 72;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
+    doc.setFontSize(7.0);
     doc.setTextColor(...SLATE_MUTED);
-    doc.text('ESTUDIANTE', infoX, y + 6);
-    doc.text('IDENTIFICACIÓN', infoX + 86, y + 6);
-    doc.text('PROMEDIO ACUMULADO', infoX + 128, y + 6);
+    doc.text('ESTUDIANTE', infoX, y + 5.8);
 
-    doc.setFontSize(11);
+    doc.setFontSize(10.5);
     doc.setTextColor(...SLATE_DARK);
-    doc.text(student.nombreCompleto, infoX, y + 11.8);
-    doc.text(`C.C. ${formatCedula(student.cedula)}`, infoX + 86, y + 11.8);
-    doc.setTextColor(...overallTier.text);
-    doc.text(avgAll !== null ? `${avgAll.toFixed(2)} (${overallTier.label})` : '—', infoX + 128, y + 11.8);
+    const hNameLines = doc.splitTextToSize(student.nombreCompleto, maxNameW);
+    doc.text(hNameLines[0], infoX, y + 10.8);
+    if (hNameLines.length > 1) {
+      doc.setFontSize(9.0);
+      doc.text(hNameLines[1], infoX, y + 14.5);
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(...NAVY);
+    doc.text(
+      `C.C. ${formatCedula(student.cedula)}  ·  ${student.semestreActualLabel}`,
+      infoX,
+      y + (hNameLines.length > 1 ? 18.4 : 15.6)
+    );
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+    doc.setFontSize(7.4);
     doc.setTextColor(...SLATE_MUTED);
     doc.text(
-      `Semestre actual: ${student.semestreActualLabel} (${student.periodoActual})   |   Asistencia acumulada: ${
-        attAll !== null ? `${attAll.toFixed(1)}%` : '—'
-      }   |   Aprobadas: ${aprobadas}/${totalPensum}`,
+      `Asistencia: ${attAll !== null ? `${attAll.toFixed(1)}%` : '—'}  ·  Aprobadas: ${aprobadas}/${totalPensum}`,
       infoX,
-      y + 19.2
+      y + (hNameLines.length > 1 ? 22.0 : 20.2)
     );
+
+    // Tarjeta notoria de Ranking en el Historial Completo
+    const histSemKeys = Object.keys(studentRanking?.bySemester || {})
+      .map(Number)
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => b - a);
+    const latestHistSem = histSemKeys[0] ?? null;
+    const latestRecRank = [...sortedAll]
+      .filter((r) => typeof r.rankingSemestre === 'number')
+      .sort((a, b) => b.semestreNum - a.semestreNum)[0];
+
+    const hRankTitle = studentRanking?.global?.rankGrade
+      ? 'RANKING GENERAL'
+      : latestRecRank
+        ? `RANKING ${latestRecRank.semestreNum}° SEM`
+        : 'RANKING';
+    const hRankNum = studentRanking?.global?.rankGrade ?? latestRecRank?.rankingSemestre ?? null;
+    const hRankTotal =
+      studentRanking?.global?.total ??
+      (latestRecRank ? COHORT_SIZE_BY_SEMESTER[latestRecRank.semestreNum] || COHORT_SIZE_DEFAULT : null);
+    const hRankSub =
+      studentRanking?.global?.rankGrade && latestHistSem && studentRanking?.bySemester?.[latestHistSem]?.rankGrade
+        ? `${latestHistSem}° Sem: #${studentRanking.bySemester[latestHistSem].rankGrade}/${studentRanking.bySemester[latestHistSem].total}`
+        : latestRecRank?.rankingAsistencia
+          ? `Asist. #${latestRecRank.rankingAsistencia}`
+          : '';
+
+    const hRankX = infoX + 75.5;
+    const hRankW = 37.5;
+    drawPdfRankingCard(doc, hRankX, y + 2.3, hRankW, 20.0, {
+      title: hRankTitle,
+      rank: hRankNum,
+      total: hRankTotal,
+      unitLabel: 'est.',
+      subline: hRankSub,
+    });
+
+    // Tarjeta de Promedio Acumulado
+    const hPerfX = hRankX + hRankW + 2.8;
+    const hPerfW = marginX + contentW - hPerfX - 3.0;
+    doc.setFillColor(...overallTier.fill);
+    doc.setDrawColor(...overallTier.bar);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(hPerfX, y + 2.3, hPerfW, 20.0, 2.0, 2.0, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.1);
+    doc.setTextColor(...overallTier.text);
+    doc.text('PROM. ACUMULADO', hPerfX + hPerfW / 2, y + 6.7, { align: 'center' });
+    doc.setFontSize(11.2);
+    doc.text(avgAll !== null ? `${avgAll.toFixed(2)} / 5.00` : '—', hPerfX + hPerfW / 2, y + 13.2, {
+      align: 'center',
+    });
+    doc.setFontSize(8.2);
+    doc.text(overallTier.label, hPerfX + hPerfW / 2, y + 18.8, { align: 'center' });
 
     // Tabla consolidada completa
     y += cardH + 5;
@@ -1842,6 +2034,7 @@
     questionBenchmarks,
     courseImpacts,
     comments,
+    ranking,
     selectedCourseKey,
   }) {
     if (!global.jspdf || !global.jspdf.jsPDF) {
@@ -1982,36 +2175,96 @@
       doc.text(getInitials(teacher.nombreCompleto), photoX + 8.75, photoY + 11.8, { align: 'center' });
     }
 
-    const infoX = photoX + photoW + 4.8;
+    const infoX = photoX + photoW + 4.5;
+    const maxTeacherNameW = 72;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.1);
+    doc.setFontSize(7.0);
     doc.setTextColor(...SLATE_MUTED);
-    doc.text('DOCENTE EVALUADO', infoX, y + 6.4);
-    doc.text('CALIFICACIÓN GENERAL', infoX + 100, y + 6.4);
+    doc.text('DOCENTE EVALUADO', infoX, y + 6.2);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11.5);
+    doc.setFontSize(10.8);
     doc.setTextColor(...SLATE_DARK);
-    doc.text(teacher.nombreCompleto, infoX, y + 12.2);
-    doc.setTextColor(...overallTier.text);
-    doc.text(`${avgOverall.toFixed(2)} / 5.00`, infoX + 100, y + 12.2);
+    const tNameLines = doc.splitTextToSize(teacher.nombreCompleto, maxTeacherNameW);
+    doc.text(tNameLines[0], infoX, y + 11.4);
+    if (tNameLines.length > 1) {
+      doc.setFontSize(9.2);
+      doc.text(tNameLines[1], infoX, y + 15.3);
+    }
 
     const idSubText = teacher.esCodigoTemporal
-      ? `${teacher.titulo}  ·  ${courseLabelText}`
-      : `C.C. ${formatCedula(teacher.codigoAcceso)}  ·  ${teacher.titulo}`;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.0);
-    doc.setTextColor(...SLATE_MUTED);
-    doc.text(idSubText, infoX, y + 19.2);
+      ? teacher.titulo
+      : `C.C. ${formatCedula(teacher.codigoAcceso)} · ${teacher.titulo}`;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.6);
+    doc.setTextColor(...NAVY);
+    doc.text(
+      doc.splitTextToSize(idSubText, maxTeacherNameW)[0],
+      infoX,
+      y + (tNameLines.length > 1 ? 19.4 : 16.4)
+    );
 
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...SLATE_MUTED);
+    doc.text(
+      doc.splitTextToSize(courseLabelText, maxTeacherNameW)[0],
+      infoX,
+      y + (tNameLines.length > 1 ? 23.0 : 20.8)
+    );
+
+    // Tarjeta notoria de RANKING DOCENTE en la ficha del profesor
+    const tSelectedSem =
+      selectedCourseKey && selectedCourseKey !== 'ALL'
+        ? Number(String(selectedCourseKey).split('||')[0])
+        : null;
+    const tSemKeys = Object.keys(ranking?.bySemester || {})
+      .map(Number)
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => b - a);
+    const tLatestSem = tSemKeys[0] ?? null;
+
+    let tRankTitle = 'RANKING DOCENTE';
+    let tRankNum = ranking?.global?.rank ?? null;
+    let tRankTotal = ranking?.global?.total ?? null;
+    let tRankSub =
+      tLatestSem && ranking?.bySemester?.[tLatestSem]
+        ? `${tLatestSem}° Sem: #${ranking.bySemester[tLatestSem].rank}/${ranking.bySemester[tLatestSem].total}`
+        : 'Escalafón ITVEC';
+
+    if (tSelectedSem && ranking?.bySemester?.[tSelectedSem]) {
+      const sInfo = ranking.bySemester[tSelectedSem];
+      tRankTitle = `RANKING ${tSelectedSem}° SEM`;
+      tRankNum = sInfo.rank;
+      tRankTotal = sInfo.total;
+      tRankSub = ranking?.global ? `Global: #${ranking.global.rank}/${ranking.global.total}` : 'Docentes sem.';
+    }
+
+    const tRankX = infoX + 75.5;
+    const tRankW = 37.5;
+    drawPdfRankingCard(doc, tRankX, y + 2.7, tRankW, 20.6, {
+      title: tRankTitle,
+      rank: tRankNum,
+      total: tRankTotal,
+      unitLabel: 'prof.',
+      subline: tRankSub,
+    });
+
+    // Tarjeta de Calificación y Desempeño Docente
+    const tPerfX = tRankX + tRankW + 2.8;
+    const tPerfW = marginX + contentW - tPerfX - 3.0;
     doc.setFillColor(...overallTier.fill);
     doc.setDrawColor(...overallTier.bar);
     doc.setLineWidth(0.6);
-    doc.roundedRect(infoX + 97, y + 14.4, 58, 7.8, 1.8, 1.8, 'FD');
+    doc.roundedRect(tPerfX, y + 2.7, tPerfW, 20.6, 2.0, 2.0, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.4);
+    doc.setFontSize(6.2);
     doc.setTextColor(...overallTier.text);
-    doc.text(`Desempeño: ${overallTier.label}`, infoX + 126, y + 19.5, { align: 'center' });
+    doc.text('CALIFICACIÓN DOCENTE', tPerfX + tPerfW / 2, y + 7.1, { align: 'center' });
+    doc.setFontSize(11.4);
+    doc.text(`${avgOverall.toFixed(2)} / 5.00`, tPerfX + tPerfW / 2, y + 13.6, { align: 'center' });
+    doc.setFontSize(8.3);
+    doc.text(`Desempeño: ${overallTier.label}`, tPerfX + tPerfW / 2, y + 19.6, { align: 'center' });
 
     // Leyenda escala oficial
     y += cardH + 3.5;
@@ -2178,10 +2431,15 @@
 
     const bestDim = [...dimStats].sort((a, b) => b.avg - a.avg)[0];
     const lowDim = [...dimStats].sort((a, b) => a.avg - b.avg)[0];
+    const rankSentence =
+      tRankNum !== null && tRankTotal
+        ? ` Ocupa el puesto #${tRankNum} de ${tRankTotal} docentes evaluados (${tRankTitle.toLowerCase()}).`
+        : '';
     const dimInterp =
       `El docente obtuvo un promedio global de ${avgOverall.toFixed(2)} (${overallTier.label})` +
-      (benchGlobal !== null ? ` frente a la referencia institucional anónima ITVEC de ${benchGlobal.toFixed(2)}. ` : '. ') +
-      `Su mayor fortaleza se concentra en "${bestDim.tipo}" (${bestDim.avg.toFixed(2)}), mientras que el principal espacio de mejora se ubica en "${lowDim.tipo}" (${lowDim.avg.toFixed(2)}).`;
+      (benchGlobal !== null ? ` frente a la referencia institucional anónima ITVEC de ${benchGlobal.toFixed(2)}.` : '.') +
+      rankSentence +
+      ` Su mayor fortaleza se concentra en "${bestDim.tipo}" (${bestDim.avg.toFixed(2)}), mientras que el principal espacio de mejora se ubica en "${lowDim.tipo}" (${lowDim.avg.toFixed(2)}).`;
     y = drawInterpretationBox(doc, marginX, y, contentW, dimInterp);
 
     // SECCIÓN 2: IMPACTO ACADÉMICO DEL GRUPO (o Indicadores Clave si no hay cruce)
