@@ -266,83 +266,192 @@
         </button>
       </div>
 
-      <!-- Panel 1: Recuperar contraseña -->
-      <div id="panel-recover-password">
-        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">
-          Por seguridad de tus datos, el restablecimiento de contraseña se realiza directamente a través de la <strong>Coordinación Académica de ITVEC</strong>.
-        </p>
-        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5 mb-4">
-          <p class="font-semibold text-itvec-navy">Pasos para recuperar tu contraseña:</p>
-          <p>1. Envía tu <strong>nombre completo</strong> y <strong>usuario (cédula o código docente)</strong> a Coordinación ITVEC solicitando el reinicio.</p>
-          <p>2. Coordinación restablecerá tu clave temporal igual a tu usuario en segundos.</p>
-          <p>3. Al volver a ingresar, el portal te pedirá crear una nueva contraseña personal.</p>
-        </div>
-        <div class="flex flex-col sm:flex-row gap-2">
+      <!-- Panel 1: Recuperar contraseña por código de 6 dígitos al correo -->
+      <div id="panel-recover-password" class="space-y-3.5">
+        <!-- Paso 1: Solicitar código -->
+        <div id="otp-step-1" class="space-y-3">
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Ingresa tu <strong>cédula o código docente</strong> y te enviaremos un <strong>código de 6 dígitos</strong> al correo electrónico que registraste en tu cuenta.
+          </p>
+          <div>
+            <label for="recover-pwd-cedula" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Usuario (Cédula o Código Docente)
+            </label>
+            <input
+              id="recover-pwd-cedula"
+              type="text"
+              inputmode="numeric"
+              placeholder="Ej. 1381828 o 52700568"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none"
+            />
+          </div>
           <button
-            id="btn-copy-reset-msg"
+            id="btn-send-recovery-code"
             type="button"
-            class="flex-1 py-2 px-3 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs font-semibold transition"
+            class="w-full py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs sm:text-sm font-bold shadow-sm transition"
           >
-            Copiar solicitud para WhatsApp
-          </button>
-          <button
-            id="btn-ok-forgot-modal"
-            type="button"
-            class="py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
-          >
-            Entendido
+            Enviar código de 6 dígitos a mi correo
           </button>
         </div>
+
+        <!-- Paso 2: Validar código y definir nueva contraseña -->
+        <div id="otp-step-2" class="hidden space-y-3">
+          <div id="otp-sent-banner" class="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800 leading-relaxed">
+            Enviamos un código de 6 dígitos a tu correo registrado.
+          </div>
+          <div>
+            <label for="recover-otp-code" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Código de 6 dígitos
+            </label>
+            <input
+              id="recover-otp-code"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="000000"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-center font-mono text-lg font-extrabold tracking-[0.35em] text-itvec-navy focus:border-itvec-indigo outline-none"
+            />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="recover-new-password" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                Nueva contraseña
+              </label>
+              <input
+                id="recover-new-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Mín. 8 (letras y núm.)"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+              />
+            </div>
+            <div>
+              <label for="recover-confirm-password" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                Confirmar contraseña
+              </label>
+              <input
+                id="recover-confirm-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Repite la clave"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+              />
+            </div>
+          </div>
+          <button
+            id="btn-verify-recovery-code"
+            type="button"
+            class="w-full py-2.5 px-4 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm transition"
+          >
+            Verificar código y cambiar contraseña
+          </button>
+          <div class="text-center">
+            <button
+              id="btn-resend-recovery-code"
+              type="button"
+              class="text-[11px] font-semibold text-itvec-indigo hover:text-itvec-navy underline"
+            >
+              Cambiar cédula o solicitar otro código
+            </button>
+          </div>
+        </div>
+
+        <div id="recover-pwd-feedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium"></div>
+
+        <!-- Respaldo WhatsApp si aún no registró correo -->
+        <details id="recover-pwd-fallback" class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
+          <summary class="font-semibold text-slate-700 cursor-pointer select-none">
+            ¿Aún no registraste tu correo electrónico?
+          </summary>
+          <p class="mt-2 leading-relaxed">
+            Solicita el reinicio temporal a Coordinación Académica ITVEC por WhatsApp y, al entrar, guarda tu correo para futuros códigos automáticos.
+          </p>
+          <div class="mt-2.5 flex gap-2">
+            <button
+              id="btn-copy-reset-msg"
+              type="button"
+              class="flex-1 py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-itvec-navy text-white text-[11px] font-semibold transition"
+            >
+              Copiar solicitud para WhatsApp
+            </button>
+            <button
+              id="btn-ok-forgot-modal"
+              type="button"
+              class="py-1.5 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold transition"
+            >
+              Cerrar
+            </button>
+          </div>
+        </details>
       </div>
 
-      <!-- Panel 2: Recuperar usuario / código de acceso -->
-      <div id="panel-recover-user" class="hidden">
-        <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs text-slate-700 space-y-1 mb-3.5">
+      <!-- Panel 2: Recuperar usuario / código de acceso por correo -->
+      <div id="panel-recover-user" class="hidden space-y-3.5">
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs text-slate-700 space-y-1">
           <p class="font-bold text-itvec-navy">¿Cuál es tu usuario de ingreso?</p>
-          <p>• <strong>Estudiantes:</strong> tu número de cédula sin puntos, comas ni espacios (ej. <code class="font-bold">1381828</code>).</p>
-          <p>• <strong>Profesores:</strong> tu número de cédula o el <strong>código numérico docente</strong> asignado por Dirección ITVEC.</p>
+          <p>• <strong>Estudiantes y Profesores:</strong> tu número de cédula sin puntos ni espacios (o tu código docente asignado).</p>
         </div>
-        <div class="space-y-2.5 mb-4">
+
+        <div class="space-y-2.5">
           <div>
-            <label for="recover-user-role" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
-              Tipo de cuenta
+            <label for="recover-user-email" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Correo electrónico registrado en tu cuenta
             </label>
+            <input
+              id="recover-user-email"
+              type="email"
+              placeholder="Ej. tunombre@gmail.com"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-itvec-navy outline-none"
+            />
+          </div>
+          <button
+            id="btn-send-user-email"
+            type="button"
+            class="w-full py-2.5 px-4 rounded-xl bg-itvec-indigo hover:bg-itvec-navy text-white text-xs sm:text-sm font-bold shadow-sm transition"
+          >
+            Enviarme mi usuario por correo
+          </button>
+        </div>
+
+        <div id="recover-user-feedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium"></div>
+
+        <!-- Respaldo WhatsApp si nunca registró correo -->
+        <details class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
+          <summary class="font-semibold text-slate-700 cursor-pointer select-none">
+            ¿Nunca registraste un correo en el portal?
+          </summary>
+          <div class="space-y-2 mt-2.5">
             <select
               id="recover-user-role"
-              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-itvec-navy outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none"
             >
               <option value="Profesor(a)">Profesor(a) ITVEC</option>
               <option value="Estudiante">Estudiante ITVEC</option>
             </select>
-          </div>
-          <div>
-            <label for="recover-user-name" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
-              Tu nombre completo
-            </label>
             <input
               id="recover-user-name"
               type="text"
-              placeholder="Ej. Paola Espinosa"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+              placeholder="Tu nombre completo (Ej. Paola Espinosa)"
+              class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 outline-none"
             />
+            <div class="flex gap-2">
+              <button
+                id="btn-copy-user-msg"
+                type="button"
+                class="flex-1 py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-itvec-navy text-white text-[11px] font-semibold transition"
+              >
+                Copiar solicitud (WhatsApp)
+              </button>
+              <button
+                id="btn-ok-forgot-modal-2"
+                type="button"
+                class="py-1.5 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold transition"
+              >
+                Cerrar
+              </button>
+            </div>
           </div>
-        </div>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <button
-            id="btn-copy-user-msg"
-            type="button"
-            class="flex-1 py-2 px-3 rounded-xl bg-itvec-indigo hover:bg-itvec-navy text-white text-xs font-semibold transition"
-          >
-            Copiar solicitud de usuario (WhatsApp)
-          </button>
-          <button
-            id="btn-ok-forgot-modal-2"
-            type="button"
-            class="py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
-          >
-            Cerrar
-          </button>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -427,6 +536,23 @@
             </li>
           </ul>
 
+          <!-- Correo electrónico personal para recuperación automática con código -->
+          <div class="rounded-xl bg-indigo-50/60 border border-indigo-200/80 p-3.5 space-y-1.5">
+            <label for="input-recovery-email" class="block text-xs font-bold uppercase tracking-wider text-itvec-navy">
+              Correo de Recuperación (Recomendado)
+            </label>
+            <input
+              id="input-recovery-email"
+              type="email"
+              autocomplete="email"
+              placeholder="Ej. tunombre@gmail.com"
+              class="w-full rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-itvec-indigo focus:ring-2 focus:ring-itvec-indigo/20 outline-none transition"
+            />
+            <p class="text-[11px] text-slate-600 leading-snug">
+              Si alguna vez olvidas tu contraseña o usuario, te enviaremos un código automático de 6 dígitos a este correo.
+            </p>
+          </div>
+
           <div id="pwd-change-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"></div>
 
           <button
@@ -435,6 +561,14 @@
             class="w-full py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white font-semibold text-sm shadow-md transition"
           >
             Guardar nueva contraseña y entrar
+          </button>
+
+          <button
+            type="button"
+            id="btn-save-only-email"
+            class="hidden w-full py-2 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-itvec-navy border border-indigo-200 font-semibold text-xs transition"
+          >
+            Guardar solo mi correo de recuperación
           </button>
 
           <button
@@ -569,6 +703,50 @@
           </div>
         </div>
       </div>
+
+      <!-- Aviso rápido para registrar correo de recuperación (solo si aún no tiene uno guardado) -->
+      <section
+        id="recovery-email-banner"
+        class="hidden rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-teal-50 border border-indigo-200/80 shadow-sm px-4 py-3 no-print"
+      >
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-itvec-indigo/10 text-itvec-indigo flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </span>
+            <div class="text-xs">
+              <p class="font-bold text-itvec-navy">Activa la recuperación automática por correo electrónico</p>
+              <p class="text-slate-600">Registra tu correo personal para recibir códigos de 6 dígitos si alguna vez olvidas tu clave.</p>
+            </div>
+          </div>
+          <form id="banner-recovery-email-form" class="flex items-center gap-2 w-full md:w-auto">
+            <input
+              id="banner-recovery-email-input"
+              type="email"
+              required
+              placeholder="tunombre@gmail.com"
+              class="flex-1 md:w-56 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-itvec-indigo outline-none"
+            />
+            <button
+              type="submit"
+              id="btn-banner-save-email"
+              class="px-3.5 py-1.5 rounded-xl bg-itvec-indigo hover:bg-itvec-navy text-white text-xs font-bold shadow-sm transition shrink-0"
+            >
+              Guardar
+            </button>
+            <button
+              type="button"
+              id="btn-dismiss-email-banner"
+              title="Recordar más tarde"
+              class="p-1.5 text-slate-400 hover:text-slate-600 text-xs"
+            >
+              ✕
+            </button>
+          </form>
+        </div>
+      </section>
 
       <!-- Barra exclusiva de Modo Administrador (oculta para estudiantes y en impresión) -->
       <section id="admin-toolbar" class="hidden rounded-2xl bg-indigo-50/90 border border-indigo-200 shadow-sm p-4 no-print">
