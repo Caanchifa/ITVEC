@@ -953,12 +953,20 @@
     });
 
     el.adminStudentSelect.addEventListener('change', async (e) => {
-      if (!e.target.value) return;
+      const selectedVal = e.target.value;
+      if (!selectedVal) return;
+      if (selectedVal === 'ALL') {
+        state.adminTeachersActive = false;
+        state.adminTeacherDetailActive = false;
+        state.adminOverviewActive = true;
+        await syncAdminViewMode();
+        return;
+      }
       state.adminOverviewActive = false;
       state.adminTeachersActive = false;
       state.adminTeacherDetailActive = false;
       await syncAdminViewMode();
-      await loadAdminSelectedStudent(e.target.value);
+      await loadAdminSelectedStudent(selectedVal);
     });
 
     el.adminPrevStudent.addEventListener('click', async () => {
@@ -1525,23 +1533,36 @@
       el.adminStudentSemester.value = semVal;
     }
 
+    const allOptionLabel =
+      semVal !== 'ALL'
+        ? `Todos los estudiantes del ${semVal}° Sem (Resumen)`
+        : 'Todos los estudiantes (Resumen)';
+
     el.adminStudentSelect.innerHTML =
-      filteredList.length > 0
+      `<option value="ALL">${escapeHtml(allOptionLabel)}</option>` +
+      (filteredList.length > 0
         ? filteredList
             .map(
               (s) =>
                 `<option value="${escapeHtml(s.cedula)}">${escapeHtml(s.nombreCompleto)} — C.C. ${escapeHtml(s.cedula)}</option>`
             )
             .join('')
-        : '<option value="">Sin coincidencias...</option>';
+        : '<option value="ALL" disabled>Sin coincidencias...</option>');
 
-    if (state.student && filteredList.some((s) => s.cedula === state.student.cedula)) {
+    if (
+      !state.adminOverviewActive &&
+      state.student &&
+      filteredList.some((s) => s.cedula === state.student.cedula)
+    ) {
       el.adminStudentSelect.value = state.student.cedula;
+    } else {
+      el.adminStudentSelect.value = 'ALL';
     }
 
     const idx = filteredList.findIndex((s) => s.cedula === state.student?.cedula);
-    el.adminStudentCounter.textContent =
-      filteredList.length > 0
+    el.adminStudentCounter.textContent = state.adminOverviewActive
+      ? `${filteredList.length} / ${state.studentsList.length}`
+      : filteredList.length > 0
         ? `${idx >= 0 ? idx + 1 : 1} / ${filteredList.length}`
         : '0 / 0';
   }
@@ -1685,7 +1706,6 @@
         }
       }
       if (
-        state.adminStudentSemester !== 'ALL' &&
         el.adminOverviewSemester &&
         [...el.adminOverviewSemester.options].some((o) => o.value === state.adminStudentSemester)
       ) {
