@@ -2034,8 +2034,82 @@
       doc.text(t.label, px + pillW / 2, y + 4.1, { align: 'center' });
     });
 
+    // Bloque de referencia: Guía de Rúbricas de Evaluación Docente (2x2 compacto, ANTES del Cuadro 1)
+    y += 8.2;
+    const rubricDefs = [
+      {
+        title: 'GENERAL — Experiencia Global e Impacto Formativo',
+        accent: NAVY,
+        desc: 'Evalúa la percepción integral del estudiante: satisfacción con los conocimientos adquiridos, pertinencia de la experiencia de aprendizaje, cumplimiento de expectativas y disposición a recomendar el curso.',
+      },
+      {
+        title: 'CONTENIDO — Pertinencia y Profundidad Temática',
+        accent: INDIGO,
+        desc: 'Valora la solidez, coherencia y alcance de los temas desarrollados, contrastando el aprendizaje alcanzado frente a las expectativas académicas, bíblicas y ministeriales del estudiante.',
+      },
+      {
+        title: 'IMPARTICIÓN — Maestría Pedagógica y Conducción',
+        accent: SERIES_ATTEND,
+        desc: 'Mide la excelencia en el aula: preparación previa, dominio temático, claridad didáctica, fomento de la participación, resolución de inquietudes y gestión efectiva del tiempo.',
+      },
+      {
+        title: 'RECURSOS DIDÁCTICOS — Mediación y Tecnología',
+        accent: SERIES_HISTORY,
+        desc: 'Analiza la calidad y eficacia de los apoyos de aprendizaje: ilustraciones, presentaciones, material de estudio, talleres, actividades individuales/grupales y uso de plataformas como Zoom.',
+      },
+    ];
+
+    const drawRubricsGrid = (startY) => {
+      const rGap = 3;
+      const rW = (contentW - rGap) / 2;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.35);
+      const prepared = rubricDefs.map((r) => ({
+        ...r,
+        lines: doc.splitTextToSize(r.desc, rW - 6),
+      }));
+      const row1H = Math.max(prepared[0].lines.length, prepared[1].lines.length) * 2.65 + 5.8;
+      const row2H = Math.max(prepared[2].lines.length, prepared[3].lines.length) * 2.65 + 5.8;
+      const totalH = 5.4 + row1H + 2.0 + row2H;
+
+      let ry = startY;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.1);
+      doc.setTextColor(...NAVY);
+      doc.text('REFERENCIA: DESCRIPCIÓN DE LAS RÚBRICAS DE EVALUACIÓN DOCENTE ITVEC', marginX, ry + 3.2);
+      ry += 4.8;
+
+      prepared.forEach((r, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const rx = marginX + col * (rW + rGap);
+        const cy = ry + (row === 0 ? 0 : row1H + 2.0);
+        const ch = row === 0 ? row1H : row2H;
+
+        doc.setFillColor(...LIGHT_BG);
+        doc.setDrawColor(...BORDER);
+        doc.setLineWidth(0.2);
+        doc.roundedRect(rx, cy, rW, ch, 1.3, 1.3, 'FD');
+        doc.setFillColor(...r.accent);
+        doc.rect(rx, cy, 1.6, ch, 'F');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.55);
+        doc.setTextColor(...r.accent);
+        doc.text(r.title, rx + 3.5, cy + 3.4);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.3);
+        doc.setTextColor(...SLATE_DARK);
+        doc.text(r.lines, rx + 3.5, cy + 6.2);
+      });
+
+      return startY + totalH + 1.8;
+    };
+
+    y = drawRubricsGrid(y);
+
     // SECCIÓN 1: RESUMEN POR DIMENSIÓN
-    y += 9.2;
     y = drawSectionHeader(doc, marginX, y, contentW, '1. RESUMEN POR DIMENSIÓN DE EVALUACIÓN DOCENTE');
 
     const dimTableRows = dimStats.map((d) => {
@@ -2111,7 +2185,32 @@
     y = drawInterpretationBox(doc, marginX, y, contentW, dimInterp);
 
     // SECCIÓN 2: IMPACTO ACADÉMICO DEL GRUPO (o Indicadores Clave si no hay cruce)
-    y += 1.5;
+    const drawTeacherPageHeader = () => {
+      doc.setFillColor(...NAVY);
+      doc.rect(0, 0, pageWidth, 13.0, 'F');
+      doc.setFillColor(...INDIGO);
+      doc.rect(0, 13.0, pageWidth, 1.0, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.2);
+      doc.setTextColor(255, 255, 255);
+      doc.text('INSTITUTO TEOLÓGICO VEC — INFORME DE EVALUACIÓN DOCENTE', marginX, 8.6);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.0);
+      doc.setTextColor(199, 210, 254);
+      doc.text(teacher.nombreCompleto, pageWidth - marginX, 8.6, { align: 'right' });
+    };
+
+    const estSec2H = matchingImpacts.length > 0 ? 30 + matchingImpacts.length * 6.8 : 34;
+    let sec2MovedToPage2 = false;
+    if (y + estSec2H > pageHeight - 16) {
+      doc.addPage();
+      drawTeacherPageHeader();
+      y = 17.5;
+      sec2MovedToPage2 = true;
+    } else {
+      y += 1.2;
+    }
+
     if (matchingImpacts.length > 0) {
       y = drawSectionHeader(doc, marginX, y, contentW, '2. IMPACTO ACADÉMICO AGREGADO DEL GRUPO EN SU MATERIA');
       const impRows = matchingImpacts.map((imp) => {
@@ -2181,104 +2280,15 @@
       y = doc.lastAutoTable.finalY + 2.5;
     }
 
-    // Bloque de referencia: Guía de Rúbricas de Evaluación Docente (2x2 compacto)
-    const rubricDefs = [
-      {
-        title: 'GENERAL — Experiencia Global e Impacto Formativo',
-        accent: NAVY,
-        desc: 'Evalúa la percepción integral del estudiante: satisfacción con los conocimientos adquiridos, pertinencia de la experiencia de aprendizaje, cumplimiento de expectativas y disposición a recomendar el curso.',
-      },
-      {
-        title: 'CONTENIDO — Pertinencia y Profundidad Temática',
-        accent: INDIGO,
-        desc: 'Valora la solidez, coherencia y alcance de los temas desarrollados, contrastando el aprendizaje alcanzado frente a las expectativas académicas, bíblicas y ministeriales del estudiante.',
-      },
-      {
-        title: 'IMPARTICIÓN — Maestría Pedagógica y Conducción',
-        accent: SERIES_ATTEND,
-        desc: 'Mide la excelencia en el aula: preparación previa, dominio temático, claridad didáctica, fomento de la participación, resolución de inquietudes y gestión efectiva del tiempo.',
-      },
-      {
-        title: 'RECURSOS DIDÁCTICOS — Mediación y Tecnología',
-        accent: SERIES_HISTORY,
-        desc: 'Analiza la calidad y eficacia de los apoyos de aprendizaje: ilustraciones, presentaciones, material de estudio, talleres, actividades individuales/grupales y uso de plataformas como Zoom.',
-      },
-    ];
-
-    const drawRubricsGrid = (startY) => {
-      const rGap = 3;
-      const rW = (contentW - rGap) / 2;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.4);
-      const prepared = rubricDefs.map((r) => ({
-        ...r,
-        lines: doc.splitTextToSize(r.desc, rW - 6),
-      }));
-      const row1H = Math.max(prepared[0].lines.length, prepared[1].lines.length) * 2.75 + 6.4;
-      const row2H = Math.max(prepared[2].lines.length, prepared[3].lines.length) * 2.75 + 6.4;
-      const totalH = 6.2 + row1H + 2.4 + row2H;
-
-      let ry = startY;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.1);
-      doc.setTextColor(...NAVY);
-      doc.text('REFERENCIA: DESCRIPCIÓN DE LAS RÚBRICAS DE EVALUACIÓN DOCENTE ITVEC', marginX, ry + 3.6);
-      ry += 5.4;
-
-      prepared.forEach((r, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const rx = marginX + col * (rW + rGap);
-        const cy = ry + (row === 0 ? 0 : row1H + 2.2);
-        const ch = row === 0 ? row1H : row2H;
-
-        doc.setFillColor(...LIGHT_BG);
-        doc.setDrawColor(...BORDER);
-        doc.setLineWidth(0.2);
-        doc.roundedRect(rx, cy, rW, ch, 1.3, 1.3, 'FD');
-        doc.setFillColor(...r.accent);
-        doc.rect(rx, cy, 1.6, ch, 'F');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.6);
-        doc.setTextColor(...r.accent);
-        doc.text(r.title, rx + 3.5, cy + 3.6);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(6.35);
-        doc.setTextColor(...SLATE_DARK);
-        doc.text(r.lines, rx + 3.5, cy + 6.6);
-      });
-
-      return startY + totalH + 1.5;
-    };
-
-    const rubricsFitPage1 = y + 36 <= pageHeight - 14;
-    if (rubricsFitPage1) {
-      drawRubricsGrid(y + 0.5);
-    }
-
     // =========================================================================
-    // PÁGINA 2: DETALLE DE LAS 10 PREGUNTAS + FORTALEZAS/OPORTUNIDADES + FIRMAS
+    // PÁGINA 2: DETALLE DE LAS PREGUNTAS + FORTALEZAS/OPORTUNIDADES + EVOLUCIÓN + FIRMAS
     // =========================================================================
-    doc.addPage();
-    doc.setFillColor(...NAVY);
-    doc.rect(0, 0, pageWidth, 13.0, 'F');
-    doc.setFillColor(...INDIGO);
-    doc.rect(0, 13.0, pageWidth, 1.0, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
-    doc.setTextColor(255, 255, 255);
-    doc.text('INSTITUTO TEOLÓGICO VEC — INFORME DE EVALUACIÓN DOCENTE', marginX, 8.6);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.0);
-    doc.setTextColor(199, 210, 254);
-    doc.text(teacher.nombreCompleto, pageWidth - marginX, 8.6, { align: 'right' });
-
-    y = 17.0;
-    if (!rubricsFitPage1) {
-      y = drawRubricsGrid(y);
-      y += 1.5;
+    if (!sec2MovedToPage2) {
+      doc.addPage();
+      drawTeacherPageHeader();
+      y = 17.5;
+    } else {
+      y += 2.0;
     }
     y = drawSectionHeader(doc, marginX, y, contentW, '3. DETALLE DE PREGUNTAS EVALUADAS (ENCUESTA ESTUDIANTIL ANÓNIMA)', true);
 
