@@ -4703,7 +4703,7 @@
     if (!container) return;
     if (score === null || score === undefined || !Number.isFinite(score)) {
       container.className =
-        'rounded-2xl px-4 py-2.5 border-2 border-slate-200 bg-white/95 text-slate-700 shadow-lg ring-2 ring-white/30 min-w-[205px]';
+        'flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 border-slate-200 bg-white/95 text-slate-700 shadow-lg ring-2 ring-white/30 min-w-[205px]';
       container.innerHTML = `
         <span class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${escapeHtml(caption)}</span>
         <div class="flex items-center justify-between gap-2 mt-0.5">
@@ -4751,7 +4751,7 @@
       };
     }
 
-    container.className = `rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/40 min-w-[215px] transition-all ${palette.box}`;
+    container.className = `flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/40 min-w-[215px] transition-all ${palette.box}`;
     container.innerHTML = `
       <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">${escapeHtml(caption)}</span>
       <div class="flex items-center justify-between gap-3 mt-0.5">
@@ -4769,7 +4769,7 @@
     if (!container) return;
     if (rank === null || rank === undefined || !Number.isFinite(Number(rank))) {
       container.className =
-        'rounded-2xl px-4 py-2.5 border-2 border-white/30 bg-white/15 text-white shadow-lg min-w-[170px]';
+        'flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 border-white/30 bg-white/15 text-white shadow-lg min-w-[175px]';
       container.innerHTML = `
         <span class="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-100">${escapeHtml(caption)}</span>
         <div class="mt-0.5 text-sm font-bold text-white/90">Sin ranking</div>`;
@@ -4792,7 +4792,7 @@
         ? `<span class="text-xs font-extrabold opacity-80">de ${Number(total)} ${escapeHtml(unitLabel || '')}</span>`
         : '';
 
-    container.className = `rounded-2xl px-4 py-2 border-2 shadow-lg ring-2 min-w-[180px] transition-all ${boxCls}`;
+    container.className = `flex flex-col justify-center rounded-2xl px-4 py-2 border-2 shadow-lg ring-2 min-w-[185px] transition-all ${boxCls}`;
     container.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <span class="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider ${captionColor}">

@@ -57,7 +57,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261208122242" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261208122804" />
 </head>
 <body class="min-h-screen antialiased">
 
@@ -1224,7 +1224,7 @@
                 </div>
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-3 self-start md:self-center">
+            <div class="flex flex-wrap items-center justify-end gap-3 self-stretch md:self-center md:ml-auto">
               <button
                 id="btn-back-to-admin-teachers"
                 type="button"
@@ -1232,19 +1232,21 @@
               >
                 ← Volver a Panel de Profesores
               </button>
-              <div
-                id="teacher-ranking-box"
-                class="rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[175px]"
-              >
-                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking Docente</span>
-                <span class="text-lg font-black text-amber-900">—</span>
-              </div>
-              <div
-                id="teacher-tier-badge"
-                class="rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
-              >
-                <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
-                <span class="text-base font-black">—</span>
+              <div class="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5">
+                <div
+                  id="teacher-tier-badge"
+                  class="flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
+                >
+                  <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
+                  <span class="text-base font-black">—</span>
+                </div>
+                <div
+                  id="teacher-ranking-box"
+                  class="flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[180px]"
+                >
+                  <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking Docente</span>
+                  <span class="text-lg font-black text-amber-900">—</span>
+                </div>
               </div>
             </div>
           </div>
@@ -1498,7 +1500,7 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 self-start md:self-center">
+          <div class="flex flex-wrap items-center justify-end gap-3 self-stretch md:self-center md:ml-auto">
             <div class="text-left md:text-right">
               <span class="block text-[10px] uppercase tracking-wider text-indigo-200 font-semibold">Estado</span>
               <span id="student-status-badge" class="inline-flex items-center gap-1.5 mt-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/20 text-emerald-100 border border-emerald-300/40">
@@ -1506,19 +1508,21 @@
                 <span>Activo</span>
               </span>
             </div>
-            <div
-              id="student-ranking-box"
-              class="rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[175px]"
-            >
-              <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking en Curso</span>
-              <span class="text-lg font-black text-amber-900">—</span>
-            </div>
-            <div
-              id="student-performance-box"
-              class="rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
-            >
-              <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
-              <span class="text-base font-black">—</span>
+            <div class="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5">
+              <div
+                id="student-performance-box"
+                class="flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
+              >
+                <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
+                <span class="text-base font-black">—</span>
+              </div>
+              <div
+                id="student-ranking-box"
+                class="flex flex-col justify-center rounded-2xl px-4 py-2.5 border-2 border-amber-300 shadow-lg ring-2 ring-amber-200/50 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 text-amber-950 min-w-[180px]"
+              >
+                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Ranking en Curso</span>
+                <span class="text-lg font-black text-amber-900">—</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1823,10 +1827,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261208122242"></script>
-  <script src="./js/normalizer.js?v=20261208122242"></script>
-  <script src="./js/dataService.js?v=20261208122242"></script>
-  <script src="./js/pdfGenerator.js?v=20261208122242"></script>
-  <script src="./js/app.js?v=20261208122242"></script>
+  <script src="./js/logoAsset.js?v=20261208122804"></script>
+  <script src="./js/normalizer.js?v=20261208122804"></script>
+  <script src="./js/dataService.js?v=20261208122804"></script>
+  <script src="./js/pdfGenerator.js?v=20261208122804"></script>
+  <script src="./js/app.js?v=20261208122804"></script>
 </body>
 </html>

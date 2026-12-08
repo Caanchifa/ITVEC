@@ -953,21 +953,9 @@
       y + (stuNameLines.length > 1 ? 23.2 : 21.0)
     );
 
-    // Tarjeta notoria de RANKING en la ficha del estudiante
-    const rankBoxX = infoX + 75.5;
-    const rankBoxW = 37.5;
-    const rankSub = rankAtt !== null ? `Asist. #${rankAtt}` : studentRanking?.global?.rankGrade ? `Gral #${studentRanking.global.rankGrade}/${studentRanking.global.total}` : 'En el curso';
-    drawPdfRankingCard(doc, rankBoxX, y + 2.8, rankBoxW, 20.4, {
-      title: `RANKING ${target.semNum}° SEM`,
-      rank: rankGrade,
-      total: cohortSize,
-      unitLabel: 'est.',
-      subline: rankSub,
-    });
-
-    // Tarjeta destacada de Nivel de Desempeño
-    const perfBoxX = rankBoxX + rankBoxW + 2.8;
-    const perfBoxW = marginX + contentW - perfBoxX - 3.0;
+    // Tarjeta destacada de Nivel de Desempeño + Tarjeta dorada de RANKING a la derecha (alineadas)
+    const perfBoxX = infoX + 75.5;
+    const perfBoxW = 41.5;
     doc.setFillColor(...gradeTier.fill);
     doc.setDrawColor(...gradeTier.bar);
     doc.setLineWidth(0.6);
@@ -985,6 +973,17 @@
       y + 19.6,
       { align: 'center' }
     );
+
+    const rankBoxX = perfBoxX + perfBoxW + 2.8;
+    const rankBoxW = marginX + contentW - rankBoxX - 3.0;
+    const rankSub = rankAtt !== null ? `Asist. #${rankAtt}` : studentRanking?.global?.rankGrade ? `Gral #${studentRanking.global.rankGrade}/${studentRanking.global.total}` : 'En el curso';
+    drawPdfRankingCard(doc, rankBoxX, y + 2.8, rankBoxW, 20.4, {
+      title: `RANKING ${target.semNum}° SEM`,
+      rank: rankGrade,
+      total: cohortSize,
+      unitLabel: 'est.',
+      subline: rankSub,
+    });
 
     // 3. Leyenda oficial de escala de desempeño (Paleta Semántica exacta)
     y += cardH + 3.5;
@@ -1736,19 +1735,9 @@
           ? `Asist. #${latestRecRank.rankingAsistencia}`
           : '';
 
-    const hRankX = infoX + 75.5;
-    const hRankW = 37.5;
-    drawPdfRankingCard(doc, hRankX, y + 2.3, hRankW, 20.0, {
-      title: hRankTitle,
-      rank: hRankNum,
-      total: hRankTotal,
-      unitLabel: 'est.',
-      subline: hRankSub,
-    });
-
-    // Tarjeta de Promedio Acumulado
-    const hPerfX = hRankX + hRankW + 2.8;
-    const hPerfW = marginX + contentW - hPerfX - 3.0;
+    // Tarjeta de Promedio Acumulado + Tarjeta dorada de Ranking a la derecha (alineadas)
+    const hPerfX = infoX + 75.5;
+    const hPerfW = 41.5;
     doc.setFillColor(...overallTier.fill);
     doc.setDrawColor(...overallTier.bar);
     doc.setLineWidth(0.6);
@@ -1763,6 +1752,16 @@
     });
     doc.setFontSize(8.2);
     doc.text(overallTier.label, hPerfX + hPerfW / 2, y + 18.8, { align: 'center' });
+
+    const hRankX = hPerfX + hPerfW + 2.8;
+    const hRankW = marginX + contentW - hRankX - 3.0;
+    drawPdfRankingCard(doc, hRankX, y + 2.3, hRankW, 20.0, {
+      title: hRankTitle,
+      rank: hRankNum,
+      total: hRankTotal,
+      unitLabel: 'est.',
+      subline: hRankSub,
+    });
 
     // Tabla consolidada completa
     y += cardH + 5;
@@ -2240,19 +2239,9 @@
       tRankSub = ranking?.global ? `Global: #${ranking.global.rank}/${ranking.global.total}` : 'Docentes sem.';
     }
 
-    const tRankX = infoX + 75.5;
-    const tRankW = 37.5;
-    drawPdfRankingCard(doc, tRankX, y + 2.7, tRankW, 20.6, {
-      title: tRankTitle,
-      rank: tRankNum,
-      total: tRankTotal,
-      unitLabel: 'prof.',
-      subline: tRankSub,
-    });
-
-    // Tarjeta de Calificación y Desempeño Docente
-    const tPerfX = tRankX + tRankW + 2.8;
-    const tPerfW = marginX + contentW - tPerfX - 3.0;
+    // Tarjeta de Calificación Docente + Tarjeta dorada de RANKING a la derecha (alineadas)
+    const tPerfX = infoX + 75.5;
+    const tPerfW = 41.5;
     doc.setFillColor(...overallTier.fill);
     doc.setDrawColor(...overallTier.bar);
     doc.setLineWidth(0.6);
@@ -2265,6 +2254,16 @@
     doc.text(`${avgOverall.toFixed(2)} / 5.00`, tPerfX + tPerfW / 2, y + 13.6, { align: 'center' });
     doc.setFontSize(8.3);
     doc.text(`Desempeño: ${overallTier.label}`, tPerfX + tPerfW / 2, y + 19.6, { align: 'center' });
+
+    const tRankX = tPerfX + tPerfW + 2.8;
+    const tRankW = marginX + contentW - tRankX - 3.0;
+    drawPdfRankingCard(doc, tRankX, y + 2.7, tRankW, 20.6, {
+      title: tRankTitle,
+      rank: tRankNum,
+      total: tRankTotal,
+      unitLabel: 'prof.',
+      subline: tRankSub,
+    });
 
     // Leyenda escala oficial
     y += cardH + 3.5;
