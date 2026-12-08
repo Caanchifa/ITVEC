@@ -1,0 +1,198 @@
+/* Portal Académico ITVEC — Paleta Oficial Institucional y @media print (RNF-02, RNF-03) */
+
+:root {
+  --itvec-primary: #1e3a8a;
+  --itvec-primary-hover: #172e6e;
+  --itvec-accent: #4f46e5;
+  --itvec-bg: #f8fafc;
+  --itvec-surface: #ffffff;
+  --itvec-text: #0f172a;
+  --itvec-muted: #475569;
+  --itvec-border: #e2e8f0;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--itvec-bg);
+  color: var(--itvec-text);
+}
+
+/* Transiciones suaves */
+.fade-in {
+  animation: fadeIn 0.28s ease-out both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tarjetas KPI */
+.kpi-card {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 26px -12px rgba(30, 58, 138, 0.16);
+}
+
+/* Cabeceras ordenables de tabla */
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+th.sortable:hover {
+  background-color: #e2e8f0;
+}
+
+.sort-indicator {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.7rem;
+  opacity: 0.45;
+}
+
+th.sortable[data-sort-dir="asc"] .sort-indicator,
+th.sortable[data-sort-dir="desc"] .sort-indicator {
+  opacity: 1;
+  color: var(--itvec-accent);
+}
+
+/* Scrollbar sutil en tablas móviles */
+.table-scroll::-webkit-scrollbar {
+  height: 7px;
+  width: 7px;
+}
+
+.table-scroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.table-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Contenedores de gráficos con altura consistente */
+.chart-container {
+  position: relative;
+  height: 300px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .chart-container {
+    height: 250px;
+  }
+}
+
+/* ==========================================================================
+   Estilos dedicados para Impresión Oficial / Boletín (RNF-03)
+   ========================================================================== */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 14mm 14mm 16mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  #login-view,
+  #password-change-view,
+  #admin-toolbar,
+  #filters-section,
+  #charts-section,
+  #top-navbar,
+  #toast-container {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  #dashboard-view {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-container {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #profile-banner {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 12px 16px !important;
+    margin-bottom: 14px !important;
+  }
+
+  #profile-banner * {
+    color: #0f172a !important;
+  }
+
+  #kpi-section {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .kpi-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    padding: 10px !important;
+    break-inside: avoid;
+  }
+
+  #grades-table-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  table {
+    font-size: 11px !important;
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  th,
+  td {
+    padding: 6px 8px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+}
