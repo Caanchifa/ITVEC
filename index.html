@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Académico — ITVEC | Dashboard de Rendimiento Estudiantil</title>
+  <meta name="description" content="Portal Académico del Instituto Teológico VEC: consulta privada de calificaciones, asistencia, avance de pensum y descarga de boletines oficiales en PDF." />
+  <meta name="theme-color" content="#1E3A8A" />
+
+  <!-- Favicon y Vista Previa Open Graph para WhatsApp / Redes (F) -->
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="apple-touch-icon" href="./assets/favicon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://itvec.netlify.app/" />
+  <meta property="og:title" content="Portal Académico ITVEC — Instituto Teológico VEC" />
+  <meta property="og:description" content="Consulta privada de rendimiento académico, asistencia, avance de pensum y boletines oficiales en PDF." />
+  <meta property="og:image" content="https://itvec.netlify.app/assets/og-itvec.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Tipografía Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN (RNF-01, RNF-02) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            itvec: {
+              navy: '#1E3A8A',
+              navyLight: '#172E6E',
+              indigo: '#4F46E5',
+              indigoSoft: '#EEF2FF',
+              teal: '#0D9488',
+              coral: '#F43F5E',
+              violet: '#8B5CF6',
+              gold: '#4F46E5',
+              goldLight: '#C7D2FE',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js (RF-05) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- jsPDF + AutoTable para boletines oficiales (RF-07, RNF-03) -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- Supabase JS v2 (Producción: Auth + PostgreSQL + RLS) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Estilos personalizados y @media print -->
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Toast de notificaciones -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
+
+  <!-- =====================================================================
+       VISTA 1: INICIO DE SESIÓN (RF-01)
+       ===================================================================== -->
+  <main id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#13255B] via-[#1E3A8A] to-[#312E81]">
+    <div class="w-full max-w-md fade-in">
+      <!-- Encabezado institucional con Logo oficial ITVEC -->
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center bg-white rounded-2xl px-6 py-3.5 shadow-xl border border-white/30 mb-4">
+          <img
+            src="./assets/logo-itvec.jpg"
+            alt="Instituto Teológico VEC — Capacitando vidas que impacten al mundo"
+            class="h-20 sm:h-24 w-auto object-contain"
+          />
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Portal Académico ITVEC</h1>
+        <p class="text-sm text-slate-300 mt-1">Consulta privada de rendimiento estudiantil</p>
+      </div>
+
+      <!-- Tarjeta de formulario -->
+      <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 border border-slate-200/60">
+        <div class="mb-4">
+          <h2 class="text-lg font-bold text-slate-900">Iniciar sesión</h2>
+          <p id="login-role-hint" class="text-xs text-slate-500 mt-0.5">
+            Ingresa con tu número de cédula (sin puntos ni espacios). Si es tu <strong>primer ingreso</strong>, úsala también como contraseña inicial.
+          </p>
+        </div>
+
+        <!-- Selector de perfil: Estudiante, Profesor o Administrador -->
+        <div class="mb-4">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            Selecciona tu perfil
+          </span>
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80" role="tablist" aria-label="Tipo de perfil">
+            <button
+              type="button"
+              id="btn-role-student"
+              role="tab"
+              aria-selected="true"
+              class="py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold bg-itvec-navy text-white shadow-sm transition flex items-center justify-center gap-1"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422A12.083 12.083 0 0112 21a12.083 12.083 0 01-6.16-10.422L12 14z" />
+              </svg>
+              <span>Estudiante</span>
+            </button>
+            <button
+              type="button"
+              id="btn-role-teacher"
+              role="tab"
+              aria-selected="false"
+              class="py-2 px-2 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-itvec-navy transition flex items-center justify-center gap-1"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span>Profesor</span>
+            </button>
+            <button
+              type="button"
+              id="btn-role-admin"
+              role="tab"
+              aria-selected="false"
+              class="py-2 px-2 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-itvec-navy transition flex items-center justify-center gap-1"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span>Admin</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="login-form" class="space-y-4" novalidate>
+          <div>
+            <label id="label-login-user" for="input-cedula" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Usuario (Número de Cédula)
+            </label>
+            <input
+              id="input-cedula"
+              type="text"
+              inputmode="numeric"
+              autocomplete="username"
+              placeholder="Ej. 1381828"
+              required
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="input-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Contraseña
+            </label>
+            <div class="relative">
+              <input
+                id="input-password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Tu contraseña (o tu cédula si es 1° ingreso)"
+                required
+                class="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+              />
+              <button
+                type="button"
+                id="toggle-password"
+                aria-label="Mostrar u ocultar contraseña"
+                class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Mensaje de error -->
+          <div id="login-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"></div>
+
+          <button
+            type="submit"
+            id="btn-login"
+            class="w-full py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white font-semibold text-sm shadow-md shadow-itvec-navy/20 transition flex items-center justify-center gap-2"
+          >
+            <span id="btn-login-label">Ingresar como Estudiante</span>
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+
+          <div class="text-center pt-1">
+            <button
+              type="button"
+              id="btn-forgot-password"
+              class="text-xs font-semibold text-itvec-indigo hover:text-itvec-navy underline transition"
+            >
+              ¿Olvidaste tu usuario o contraseña?
+            </button>
+          </div>
+        </form>
+
+        <!-- Panel de cuentas de prueba (solo visible en modo Prototipo Demo) -->
+        <div id="demo-credentials-box" class="hidden mt-6 pt-5 border-t border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+              Modo Prototipo · 28 usuarios activos
+            </span>
+            <button
+              type="button"
+              id="btn-reset-demo-passwords"
+              class="text-[11px] font-semibold text-slate-500 hover:text-itvec-navy underline"
+              title="Restablece las contraseñas locales a su estado de primer ingreso"
+            >
+              Reiniciar claves
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mb-2.5">
+            Puedes entrar con <strong>cualquiera de las 28 cédulas</strong> (clave inicial = su cédula) o probar estos accesos rápidos:
+          </p>
+          <div id="demo-credentials-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <p class="text-center text-[11px] text-slate-400 mt-5">
+        Instituto Teológico VEC · Sistema de Consulta Académica · Acceso Privado
+      </p>
+    </div>
+  </main>
+
+  <!-- Modal: Recuperación asistida de usuario y contraseña (A + Profesores) -->
+  <div id="forgot-password-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 fade-in">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 text-itvec-indigo flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-slate-900">Recuperar acceso al portal</h3>
+        </div>
+        <button id="btn-close-forgot-modal" type="button" class="text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+
+      <!-- Pestañas: Contraseña vs. Usuario -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 mb-4">
+        <button
+          id="tab-recover-password"
+          type="button"
+          class="py-1.5 px-2.5 rounded-lg text-xs font-bold bg-white text-itvec-navy shadow-sm transition"
+        >
+          Olvidé mi contraseña
+        </button>
+        <button
+          id="tab-recover-user"
+          type="button"
+          class="py-1.5 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-itvec-navy transition"
+        >
+          Olvidé mi usuario
+        </button>
+      </div>
+
+      <!-- Panel 1: Recuperar contraseña -->
+      <div id="panel-recover-password">
+        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3.5">
+          Por seguridad de tus datos, el restablecimiento de contraseña se realiza directamente a través de la <strong>Coordinación Académica de ITVEC</strong>.
+        </p>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5 mb-4">
+          <p class="font-semibold text-itvec-navy">Pasos para recuperar tu contraseña:</p>
+          <p>1. Envía tu <strong>nombre completo</strong> y <strong>usuario (cédula o código docente)</strong> a Coordinación ITVEC solicitando el reinicio.</p>
+          <p>2. Coordinación restablecerá tu clave temporal igual a tu usuario en segundos.</p>
+          <p>3. Al volver a ingresar, el portal te pedirá crear una nueva contraseña personal.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button
+            id="btn-copy-reset-msg"
+            type="button"
+            class="flex-1 py-2 px-3 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs font-semibold transition"
+          >
+            Copiar solicitud para WhatsApp
+          </button>
+          <button
+            id="btn-ok-forgot-modal"
+            type="button"
+            class="py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+          >
+            Entendido
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel 2: Recuperar usuario / código de acceso -->
+      <div id="panel-recover-user" class="hidden">
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs text-slate-700 space-y-1 mb-3.5">
+          <p class="font-bold text-itvec-navy">¿Cuál es tu usuario de ingreso?</p>
+          <p>• <strong>Estudiantes:</strong> tu número de cédula sin puntos, comas ni espacios (ej. <code class="font-bold">1381828</code>).</p>
+          <p>• <strong>Profesores:</strong> tu número de cédula o el <strong>código numérico docente</strong> asignado por Dirección ITVEC.</p>
+        </div>
+        <div class="space-y-2.5 mb-4">
+          <div>
+            <label for="recover-user-role" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Tipo de cuenta
+            </label>
+            <select
+              id="recover-user-role"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-itvec-navy outline-none"
+            >
+              <option value="Profesor(a)">Profesor(a) ITVEC</option>
+              <option value="Estudiante">Estudiante ITVEC</option>
+            </select>
+          </div>
+          <div>
+            <label for="recover-user-name" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Tu nombre completo
+            </label>
+            <input
+              id="recover-user-name"
+              type="text"
+              placeholder="Ej. Paola Espinosa"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+            />
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button
+            id="btn-copy-user-msg"
+            type="button"
+            class="flex-1 py-2 px-3 rounded-xl bg-itvec-indigo hover:bg-itvec-navy text-white text-xs font-semibold transition"
+          >
+            Copiar solicitud de usuario (WhatsApp)
+          </button>
+          <button
+            id="btn-ok-forgot-modal-2"
+            type="button"
+            class="py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       VISTA 1B: CAMBIO DE CONTRASEÑA (PRIMER INGRESO OBLIGATORIO O VOLUNTARIO)
+       ===================================================================== -->
+  <section id="password-change-view" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#13255B] via-[#1E3A8A] to-[#312E81] no-print">
+    <div class="w-full max-w-md fade-in">
+      <div class="text-center mb-5">
+        <div class="inline-flex items-center justify-center bg-white rounded-2xl px-5 py-2.5 shadow-xl border border-white/30 mb-3">
+          <img
+            src="./assets/logo-itvec.jpg"
+            alt="Instituto Teológico VEC"
+            class="h-16 w-auto object-contain"
+          />
+        </div>
+        <h1 class="text-xl font-extrabold text-white">Seguridad de tu Cuenta</h1>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 border border-slate-200/60">
+        <div class="flex items-start gap-3 mb-5">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div>
+            <h2 id="pwd-change-title" class="text-base font-bold text-slate-900">Cambia tu contraseña inicial</h2>
+            <p id="pwd-change-subtitle" class="text-xs text-slate-500 mt-0.5">
+              Hola <strong id="pwd-student-name" class="text-slate-700">—</strong>. Por tu seguridad, crea una contraseña personal para continuar.
+            </p>
+          </div>
+        </div>
+
+        <form id="password-change-form" class="space-y-4" novalidate>
+          <div>
+            <label for="input-new-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Nueva Contraseña
+            </label>
+            <input
+              id="input-new-password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Mínimo 8 caracteres (letras y números)"
+              required
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="input-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Confirmar Nueva Contraseña
+            </label>
+            <input
+              id="input-confirm-password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Repite tu nueva contraseña"
+              required
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+            />
+          </div>
+
+          <!-- Lista de requisitos en tiempo real -->
+          <ul class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs">
+            <li id="rule-length" class="flex items-center gap-2 text-slate-500">
+              <span class="rule-dot w-2 h-2 rounded-full bg-slate-300"></span>
+              <span>Mínimo 8 caracteres</span>
+            </li>
+            <li id="rule-alphanum" class="flex items-center gap-2 text-slate-500">
+              <span class="rule-dot w-2 h-2 rounded-full bg-slate-300"></span>
+              <span>Al menos una letra y un número</span>
+            </li>
+            <li id="rule-not-cedula" class="flex items-center gap-2 text-slate-500">
+              <span class="rule-dot w-2 h-2 rounded-full bg-slate-300"></span>
+              <span>Diferente a tu número de cédula</span>
+            </li>
+            <li id="rule-match" class="flex items-center gap-2 text-slate-500">
+              <span class="rule-dot w-2 h-2 rounded-full bg-slate-300"></span>
+              <span>Ambas contraseñas coinciden</span>
+            </li>
+          </ul>
+
+          <div id="pwd-change-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"></div>
+
+          <button
+            type="submit"
+            id="btn-save-password"
+            class="w-full py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white font-semibold text-sm shadow-md transition"
+          >
+            Guardar nueva contraseña y entrar
+          </button>
+
+          <button
+            type="button"
+            id="btn-cancel-password-change"
+            class="hidden w-full py-2 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 font-medium text-xs transition"
+          >
+            Cancelar y volver a mi dashboard
+          </button>
+
+          <div class="text-center pt-1">
+            <button
+              type="button"
+              id="btn-logout-from-pwd"
+              class="text-xs font-medium text-slate-500 hover:text-itvec-navy underline transition"
+            >
+              Cerrar sesión y volver al ingreso
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       VISTA 2: DASHBOARD DEL ESTUDIANTE (RF-02 a RF-08)
+       ===================================================================== -->
+  <div id="dashboard-view" class="hidden min-h-screen flex flex-col">
+
+    <!-- Barra superior de navegación con Logo oficial ITVEC -->
+    <header id="top-navbar" class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <img
+            src="./assets/logo-itvec.jpg"
+            alt="Logo Instituto Teológico VEC"
+            class="h-10 sm:h-11 w-auto object-contain shrink-0"
+          />
+          <div class="h-8 w-px bg-slate-200 hidden sm:block shrink-0"></div>
+          <div class="truncate">
+            <span class="font-extrabold text-sm sm:text-base text-itvec-navy tracking-tight block leading-tight">
+              Portal Académico
+            </span>
+            <span class="text-[11px] text-slate-500 hidden sm:block">Dashboard de Rendimiento Estudiantil</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <button
+            id="btn-download-pdf"
+            type="button"
+            class="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs sm:text-sm font-semibold shadow-sm transition whitespace-nowrap"
+          >
+            <svg class="w-4 h-4 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span id="btn-download-pdf-label" class="hidden sm:inline">Descargar Informe PDF</span>
+            <span id="btn-download-pdf-label-sm" class="sm:hidden">PDF</span>
+          </button>
+
+          <button
+            id="btn-download-history-pdf"
+            type="button"
+            title="Descargar sábana consolidada de todos los semestres (1° a 6°)"
+            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-itvec-navy border border-indigo-200 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+          >
+            <svg class="w-4 h-4 text-itvec-indigo" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span class="hidden xl:inline">Historial Completo</span>
+            <span class="xl:hidden">Historial</span>
+          </button>
+
+          <button
+            id="btn-print"
+            type="button"
+            title="Imprimir boletín"
+            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            <span class="hidden md:inline">Imprimir</span>
+          </button>
+
+          <button
+            id="btn-open-change-password"
+            type="button"
+            title="Cambiar contraseña"
+            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition"
+          >
+            <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <span class="hidden lg:inline">Cambiar clave</span>
+          </button>
+
+          <button
+            id="btn-logout"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-slate-600 hover:text-red-700 hover:bg-red-50 text-xs sm:text-sm font-medium transition"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            <span class="hidden sm:inline">Salir</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Contenido principal -->
+    <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 print-container fade-in">
+
+      <!-- Encabezado oficial exclusivo para vista impresa (@media print) con Logo ITVEC -->
+      <div class="print-only border-b-2 border-itvec-navy pb-3 mb-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <img
+              src="./assets/logo-itvec.jpg"
+              alt="Instituto Teológico VEC"
+              class="h-14 w-auto object-contain"
+            />
+            <div>
+              <h1 class="text-lg font-extrabold text-itvec-navy">Instituto Teológico VEC — Informe Académico</h1>
+              <p id="print-subtitle" class="text-xs text-slate-600 mt-0.5">Historial Académico</p>
+            </div>
+          </div>
+          <div class="text-right text-xs text-slate-600">
+            <p class="font-semibold">Documento Oficial de Consulta</p>
+            <p id="print-date"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra exclusiva de Modo Administrador (oculta para estudiantes y en impresión) -->
+      <section id="admin-toolbar" class="hidden rounded-2xl bg-indigo-50/90 border border-indigo-200 shadow-sm p-4 no-print">
+        <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-itvec-navy text-white shrink-0">
+              Modo Administrador
+            </span>
+            <span id="admin-account-label" class="text-xs font-semibold text-slate-700">Vista de auditoría académica</span>
+            <button
+              id="btn-admin-overview"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-itvec-indigo hover:bg-itvec-navy text-white text-xs font-semibold shadow-sm transition"
+            >
+              <span>Resumen por Curso / Materia</span>
+            </button>
+            <button
+              id="btn-admin-teachers"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold shadow-sm transition"
+            >
+              <span>Panel de Profesores</span>
+            </button>
+          </div>
+
+          <div id="admin-student-controls" class="flex flex-wrap items-center gap-2">
+            <input
+              id="admin-student-search"
+              type="search"
+              placeholder="Buscar nombre o cédula..."
+              class="w-44 sm:w-48 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-itvec-indigo focus:ring-2 focus:ring-itvec-indigo/20 outline-none"
+            />
+            <select
+              id="admin-student-select"
+              aria-label="Seleccionar estudiante"
+              class="min-w-[220px] flex-1 sm:flex-none rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 focus:border-itvec-indigo focus:ring-2 focus:ring-itvec-indigo/20 outline-none"
+            ></select>
+
+            <div class="inline-flex items-center gap-1">
+              <button
+                id="admin-prev-student"
+                type="button"
+                title="Estudiante anterior"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-itvec-navy text-xs font-bold transition"
+              >
+                ←
+              </button>
+              <span id="admin-student-counter" class="text-xs font-semibold text-slate-600 px-1.5 whitespace-nowrap">1 / 28</span>
+              <button
+                id="admin-next-student"
+                type="button"
+                title="Siguiente estudiante"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-itvec-navy text-xs font-bold transition"
+              >
+                →
+              </button>
+            </div>
+          </div>
+
+          <div id="admin-teacher-controls" class="hidden flex flex-wrap items-center gap-2">
+            <input
+              id="admin-teacher-search"
+              type="search"
+              placeholder="Buscar profesor o código..."
+              class="w-44 sm:w-48 rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-[#0D9488] focus:ring-2 focus:ring-teal-500/20 outline-none"
+            />
+            <select
+              id="admin-teacher-select"
+              aria-label="Seleccionar profesor"
+              class="min-w-[220px] flex-1 sm:flex-none rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 focus:border-[#0D9488] focus:ring-2 focus:ring-teal-500/20 outline-none"
+            ></select>
+
+            <div class="inline-flex items-center gap-1">
+              <button
+                id="admin-prev-teacher"
+                type="button"
+                title="Profesor anterior"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-100 border border-teal-200 text-[#0D9488] text-xs font-bold transition"
+              >
+                ←
+              </button>
+              <span id="admin-teacher-counter" class="text-xs font-semibold text-slate-600 px-1.5 whitespace-nowrap">1 / 8</span>
+              <button
+                id="admin-next-teacher"
+                type="button"
+                title="Siguiente profesor"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-100 border border-teal-200 text-[#0D9488] text-xs font-bold transition"
+              >
+                →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tablero Resumen General del Curso (Exclusivo Administrador — D) -->
+      <section id="admin-overview-section" class="hidden space-y-5 no-print fade-in">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-itvec-navy">Resumen General del Curso — ITVEC</h2>
+              <p id="ov-subtitle" class="text-xs text-slate-500">Cuadro de honor, alertas tempranas y calificaciones por semestre o por materia</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="admin-overview-semester"
+                aria-label="Filtrar semestre"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 focus:border-itvec-indigo outline-none"
+              >
+                <option value="5">5° Semestre (2026-2)</option>
+                <option value="4">4° Semestre (2026-1)</option>
+                <option value="3">3° Semestre (2025-2)</option>
+                <option value="2">2° Semestre (2025-1)</option>
+                <option value="1">1° Semestre (2024-2)</option>
+                <option value="ALL">Todos los semestres (1° a 5°)</option>
+              </select>
+              <select
+                id="admin-overview-subject"
+                aria-label="Filtrar por materia"
+                class="min-w-[210px] max-w-xs rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-xs sm:text-sm font-semibold text-itvec-navy focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todas las materias del semestre</option>
+              </select>
+              <button
+                id="btn-admin-export-csv"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+              >
+                Exportar Excel (CSV)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p id="ov-kpi-students-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Estudiantes Evaluados</p>
+              <p id="ov-kpi-students" class="text-2xl font-extrabold text-itvec-navy mt-1">0</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p id="ov-kpi-grade-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Promedio del Curso</p>
+              <p id="ov-kpi-avg-grade" class="text-2xl font-extrabold text-[#2563EB] mt-1">0.00</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p id="ov-kpi-att-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Asistencia del Curso</p>
+              <p id="ov-kpi-avg-att" class="text-2xl font-extrabold text-[#0D9488] mt-1">0%</p>
+            </div>
+            <div class="rounded-xl bg-rose-50/70 border border-rose-200 p-4">
+              <p id="ov-kpi-alerts-label" class="text-[11px] font-bold uppercase tracking-wider text-[#BE123C]">Alertas de Seguimiento</p>
+              <p id="ov-kpi-alerts" class="text-2xl font-extrabold text-[#BE123C] mt-1">0</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Cuadro de Honor -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 id="ov-honor-title" class="text-sm font-bold text-itvec-navy mb-1">Cuadro de Honor (Top 5)</h3>
+            <p class="text-xs text-slate-500 mb-3">Haz clic en cualquier estudiante para abrir su ficha individual</p>
+            <div id="ov-honor-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Alertas de Seguimiento -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 id="ov-alerts-title" class="text-sm font-bold text-[#BE123C] mb-1">Alertas de Seguimiento Pastoral / Académico</h3>
+            <p class="text-xs text-slate-500 mb-3">Estudiantes con asignaturas reprobadas, habilitaciones o asistencia menor a 80%</p>
+            <div id="ov-alerts-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Tabla Consolidada del Semestre o por Materia -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 id="ov-table-title" class="text-sm font-bold text-slate-900">Listado Consolidado del Semestre</h3>
+              <p id="ov-table-subtitle" class="text-xs text-slate-500 hidden"></p>
+            </div>
+            <button
+              id="btn-ov-clear-subject"
+              type="button"
+              class="hidden self-start sm:self-center text-xs font-semibold text-itvec-indigo hover:text-itvec-navy underline"
+            >
+              Ver todas las materias
+            </button>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3 text-center">Puesto</th>
+                  <th class="px-4 py-3">Estudiante</th>
+                  <th id="ov-col-grade" class="px-4 py-3 text-center">Promedio</th>
+                  <th class="px-4 py-3 text-center">Desempeño</th>
+                  <th class="px-4 py-3 text-center">Asistencia</th>
+                  <th id="ov-col-status" class="px-4 py-3 text-center">Aprobadas</th>
+                  <th class="px-4 py-3 text-center">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="ov-cohort-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- A3: Tendencia Institucional de la Cohorte (1° a 5° Semestre) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="mb-4">
+            <h3 class="text-sm font-bold text-itvec-navy">Tendencia Institucional de la Cohorte (1° a 5° Semestre)</h3>
+            <p class="text-xs text-slate-500">Evolución del promedio global del curso, asistencia media y retención de estudiantes activos</p>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-admin-cohort-trend"></canvas>
+          </div>
+          <div id="chart-admin-cohort-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-itvec-indigo px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+            Calculando tendencia institucional...
+          </div>
+        </div>
+
+        <!-- A1: Radiografía de Asignaturas del Pensum (Materias más exigentes) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Radiografía de Asignaturas del Pensum (1° a 5° Semestre)</h3>
+              <p class="text-xs text-slate-500">Ordenadas de mayor a menor exigencia (menor promedio) para identificar materias cuello de botella</p>
+            </div>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-[#BE123C] border border-rose-200 self-start sm:self-center">
+              20 asignaturas cursadas
+            </span>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3 whitespace-nowrap">Semestre</th>
+                  <th class="px-4 py-3">Asignatura</th>
+                  <th class="px-4 py-3 text-center">Alumnos</th>
+                  <th class="px-4 py-3 text-center">Promedio</th>
+                  <th class="px-4 py-3 text-center">% Aprobación</th>
+                  <th class="px-4 py-3 text-center">Reprob. / Habilit.</th>
+                  <th class="px-4 py-3 text-center">Asistencia</th>
+                  <th class="px-4 py-3 text-center">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="ov-subjects-xray-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tablero Consolidado de Profesores (Exclusivo Administrador) -->
+      <section id="admin-teachers-section" class="hidden space-y-5 no-print fade-in">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-itvec-navy">Panel de Evaluación Docente — ITVEC</h2>
+              <p class="text-xs text-slate-500">Comparativo de profesores, códigos de acceso temporales/cédulas y descarga directa de informes PDF</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="admin-teachers-semester"
+                aria-label="Filtrar semestre docente"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todos los semestres</option>
+              </select>
+              <button
+                id="btn-admin-teachers-export-csv"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+              >
+                Exportar Excel (CSV)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Profesores Evaluados</p>
+              <p id="at-kpi-count" class="text-2xl font-extrabold text-itvec-navy mt-1">0</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Promedio Docente ITVEC</p>
+              <p id="at-kpi-avg" class="text-2xl font-extrabold text-[#2563EB] mt-1">0.00</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dimensión Más Alta</p>
+              <p id="at-kpi-best-dim" class="text-sm sm:text-base font-extrabold text-[#047857] mt-1.5 truncate">—</p>
+            </div>
+            <div class="rounded-xl bg-amber-50/70 border border-amber-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">Oportunidad Global</p>
+              <p id="at-kpi-low-dim" class="text-sm sm:text-base font-extrabold text-[#B45309] mt-1.5 truncate">—</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-900">Evaluaciones por Profesor y Materia</h3>
+            <span class="text-[11px] text-slate-500">Haz clic en "Ver dashboard" para auditar el detalle o descargar el PDF</span>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3 text-center">#</th>
+                  <th class="px-4 py-3">Profesor / Código</th>
+                  <th class="px-4 py-3">Materia(s) Evaluada(s)</th>
+                  <th class="px-4 py-3 text-center">Promedio</th>
+                  <th class="px-4 py-3 text-center">Desempeño</th>
+                  <th class="px-4 py-3 text-center">Dimensión Destacada</th>
+                  <th class="px-4 py-3 text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="at-teachers-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- A2: Matriz Mapa de Calor (Profesores x 4 Rúbricas) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Matriz Comparativa (Mapa de Calor): Profesores × 4 Rúbricas</h3>
+              <p class="text-xs text-slate-500">Vista rápida para identificar fortalezas docentes y prioridades de capacitación en ITVEC</p>
+            </div>
+            <span class="text-[11px] text-slate-500">Coloreado según escala oficial WCAG AA</span>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3">Profesor</th>
+                  <th class="px-4 py-3 text-center">General</th>
+                  <th class="px-4 py-3 text-center">Contenido</th>
+                  <th class="px-4 py-3 text-center">Impartición</th>
+                  <th class="px-4 py-3 text-center">Recursos Didácticos</th>
+                  <th class="px-4 py-3 text-center">Prom. Global</th>
+                </tr>
+              </thead>
+              <tbody id="at-matrix-tbody" class="divide-y divide-slate-100"></tbody>
+              <tfoot id="at-matrix-tfoot" class="bg-indigo-50/60 border-t-2 border-indigo-200 font-bold text-xs sm:text-sm"></tfoot>
+            </table>
+          </div>
+          <div id="at-matrix-analysis" class="m-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-[#0D9488] px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+            Calculando análisis de matriz docente...
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           VISTA INDIVIDUAL DEL PROFESOR (Acceso Docente o Auditoría Admin)
+           =================================================================== -->
+      <div id="teacher-dashboard-view" class="hidden space-y-6 fade-in">
+        <!-- Banner de Perfil Docente -->
+        <section class="rounded-2xl bg-gradient-to-r from-[#1E3A8A] via-[#243B8F] to-[#0D9488] text-white p-5 sm:p-6 shadow-lg">
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="relative w-16 h-16 sm:w-[70px] sm:h-[76px] rounded-2xl bg-white/15 border-2 border-white/40 overflow-hidden flex items-center justify-center shrink-0 shadow-md">
+                <img
+                  id="teacher-photo"
+                  src=""
+                  alt="Fotografía del docente"
+                  class="hidden w-full h-full object-cover object-top"
+                />
+                <span id="teacher-avatar" class="text-xl font-extrabold text-white">PR</span>
+              </div>
+              <div>
+                <p class="text-[11px] uppercase tracking-widest text-teal-100 font-semibold">Perfil Docente · Evaluación Institucional</p>
+                <h2 id="teacher-name" class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">—</h2>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-indigo-100 mt-1">
+                  <span id="teacher-title" class="font-semibold text-white">Docente ITVEC</span>
+                  <span class="opacity-40">•</span>
+                  <span><span id="teacher-id-label">C.C.</span> <strong id="teacher-code" class="text-white font-semibold">—</strong></span>
+                  <span id="teacher-temp-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/25 text-amber-100 border border-amber-300/40">Código temporal</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 self-start md:self-center">
+              <button
+                id="btn-back-to-admin-teachers"
+                type="button"
+                class="hidden no-print px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/30 transition"
+              >
+                ← Volver a Panel de Profesores
+              </button>
+              <div
+                id="teacher-tier-badge"
+                class="rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
+              >
+                <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
+                <span class="text-base font-black">—</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Filtros del Dashboard Docente -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 no-print">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div>
+              <label for="teacher-course-filter" class="block text-xs font-medium text-slate-600 mb-1">Materia / Semestre Evaluado</label>
+              <select id="teacher-course-filter" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-itvec-navy outline-none">
+                <option value="ALL">Todas mis materias evaluadas</option>
+              </select>
+            </div>
+            <div>
+              <label for="teacher-dimension-filter" class="block text-xs font-medium text-slate-600 mb-1">Dimensión de Evaluación</label>
+              <select id="teacher-dimension-filter" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-itvec-navy outline-none">
+                <option value="ALL">Todas las dimensiones</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button
+                id="btn-teacher-reset-filters"
+                type="button"
+                class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+              >
+                Restablecer filtros
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4 Tarjetas KPI Docentes -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Calificación General</p>
+            <p id="t-kpi-avg" class="text-3xl font-extrabold text-itvec-navy mt-2">0.00</p>
+            <p id="t-kpi-avg-sub" class="text-xs text-slate-500 mt-2">Escala 0.00 a 5.00</p>
+          </article>
+
+          <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Dimensión Más Fuerte</p>
+            <p id="t-kpi-best-val" class="text-2xl font-extrabold text-[#047857] mt-2">—</p>
+            <p id="t-kpi-best-sub" class="text-xs text-slate-500 mt-2 truncate">—</p>
+          </article>
+
+          <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Foco de Mejora</p>
+            <p id="t-kpi-low-val" class="text-2xl font-extrabold text-[#B45309] mt-2">—</p>
+            <p id="t-kpi-low-sub" class="text-xs text-slate-500 mt-2 truncate">—</p>
+          </article>
+
+          <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Índice de Recomendación</p>
+            <p id="t-kpi-rec-val" class="text-3xl font-extrabold text-[#4F46E5] mt-2">—</p>
+            <p class="text-xs text-slate-500 mt-2">¿Recomendarían tu curso?</p>
+          </article>
+        </section>
+
+        <!-- Guía de Rúbricas de Evaluación Docente (General, Contenido, Impartición, Recursos Didácticos) -->
+        <section id="teacher-rubrics-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3.5">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Guía de Rúbricas de Evaluación Docente</h3>
+              <p class="text-xs text-slate-500">Criterios pedagógicos evaluados por los estudiantes en cada dimensión del formulario ITVEC</p>
+            </div>
+            <span class="self-start sm:self-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-itvec-indigo border border-indigo-200">
+              4 dimensiones oficiales
+            </span>
+          </div>
+          <div id="teacher-rubrics-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </section>
+
+        <!-- Impacto Académico Agregado del Grupo en su Materia (Privado y Anónimo) -->
+        <section id="teacher-impact-card" class="hidden bg-white rounded-2xl border border-teal-200/80 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Impacto Académico Agregado en tu Materia</h3>
+              <p id="t-impact-subtitle" class="text-xs text-slate-500">Métricas consolidadas del grupo (sin exponer datos personales individuales)</p>
+            </div>
+            <span class="self-start sm:self-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
+              Cruce con registros ITVEC
+            </span>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Alumnos que Cursaron</p>
+              <p id="t-impact-total" class="text-xl font-extrabold text-itvec-navy mt-1">—</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Promedio del Grupo</p>
+              <p id="t-impact-grade" class="text-xl font-extrabold text-[#2563EB] mt-1">—</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Tasa de Aprobación</p>
+              <p id="t-impact-pass" class="text-xl font-extrabold text-[#047857] mt-1">—</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Asistencia Promedio</p>
+              <p id="t-impact-att" class="text-xl font-extrabold text-[#0D9488] mt-1">—</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Gráficos Interactivos Docentes -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+            <h3 class="text-sm font-bold text-slate-900">Desempeño por Dimensión vs. Referencia ITVEC</h3>
+            <p class="text-xs text-slate-500 mb-4">Comparativo frente al promedio institucional anónimo de docentes</p>
+            <div class="chart-container">
+              <canvas id="chart-teacher-dimensions"></canvas>
+            </div>
+            <div id="chart-teacher-dim-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-itvec-indigo px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+              Calculando análisis comparativo...
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+            <h3 id="chart-teacher-questions-title" class="text-sm font-bold text-slate-900">Resultados por Pregunta Evaluada</h3>
+            <p id="chart-teacher-questions-subtitle" class="text-xs text-slate-500 mb-4">Escala oficial de 5 niveles (0.00 a 5.00)</p>
+            <div class="chart-container">
+              <canvas id="chart-teacher-questions"></canvas>
+            </div>
+            <div id="chart-teacher-q-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-[#0D9488] px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+              Calculando interpretación de resultados...
+            </div>
+          </div>
+        </section>
+
+        <!-- P1 + P2: Comparativo Histórico por Rúbrica (% Mejora) + Gráfico Radar Pedagógico -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- P2: Gráfico Radar (Telaraña) de las 4 Rúbricas -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col no-print">
+            <h3 class="text-sm font-bold text-slate-900">Huella Pedagógica (Gráfico Radar de 4 Rúbricas)</h3>
+            <p class="text-xs text-slate-500 mb-3">Equilibrio entre tus 4 dimensiones frente a la referencia institucional anónima ITVEC</p>
+            <div class="chart-container">
+              <canvas id="chart-teacher-radar"></canvas>
+            </div>
+            <div id="chart-teacher-radar-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-itvec-navy px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+              Calculando equilibrio pedagógico...
+            </div>
+          </div>
+
+          <!-- P1: Comparativo Histórico por Rúbrica (% Mejora entre semestres) -->
+          <div id="teacher-history-comp-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-itvec-navy">Evolución Histórica por Rúbrica (% de Mejora)</h3>
+              <p id="t-hist-comp-subtitle" class="text-xs text-slate-500">Comparativo entre tu primer y tu último semestre evaluado en ITVEC</p>
+            </div>
+            <div id="t-hist-comp-body" class="flex-1 flex flex-col justify-between gap-3">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr class="bg-slate-50 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                      <th class="px-3 py-2">Rúbrica</th>
+                      <th id="t-hist-col-prev" class="px-3 py-2 text-center">Sem. Anterior</th>
+                      <th id="t-hist-col-curr" class="px-3 py-2 text-center">Último Sem.</th>
+                      <th class="px-3 py-2 text-center">Variación</th>
+                      <th class="px-3 py-2 text-center">% Mejora</th>
+                    </tr>
+                  </thead>
+                  <tbody id="t-hist-comp-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+              <div id="t-hist-comp-analysis" class="rounded-xl bg-indigo-50/70 border border-indigo-200 border-l-4 border-l-itvec-indigo px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Fortalezas y Oportunidades -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white rounded-2xl border border-emerald-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-[#047857] mb-1">Principales Fortalezas (Top 3)</h3>
+            <p class="text-xs text-slate-500 mb-3">Aspectos mejor valorados por tus estudiantes</p>
+            <div id="t-strengths-list" class="space-y-2"></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-amber-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-[#B45309] mb-1">Oportunidades de Crecimiento</h3>
+            <p class="text-xs text-slate-500 mb-3">Ítems con mayor margen de fortalecimiento para próximos cursos</p>
+            <div id="t-opportunities-list" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- P4: Comentarios Cualitativos Anónimos de Estudiantes -->
+        <section id="teacher-comments-card" class="hidden bg-white rounded-2xl border border-indigo-200/80 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3.5">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Comentarios Cualitativos Anónimos de Estudiantes</h3>
+              <p class="text-xs text-slate-500">Testimonios de gratitud y sugerencias constructivas recogidos en la evaluación estudiantil</p>
+            </div>
+            <span id="teacher-comments-count" class="self-start sm:self-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-itvec-indigo border border-indigo-200">
+              0 comentarios
+            </span>
+          </div>
+          <div id="teacher-comments-list" class="space-y-2.5"></div>
+        </section>
+
+        <!-- Tabla Detallada de Evaluación Docente (con P3: Vs. ITVEC) -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Detalle Completo de Evaluación Estudiantil</h3>
+              <p id="t-table-count" class="text-xs text-slate-500">Mostrando 0 preguntas</p>
+            </div>
+            <span class="text-[11px] text-slate-500">Encuestas 100% anónimas · Brecha calculada frente a ITVEC</span>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3 whitespace-nowrap">Dimensión</th>
+                  <th class="px-4 py-3">Materia</th>
+                  <th class="px-4 py-3">Pregunta Evaluada</th>
+                  <th class="px-4 py-3 text-center whitespace-nowrap">Promedio</th>
+                  <th class="px-4 py-3 text-center whitespace-nowrap">Vs. ITVEC</th>
+                  <th class="px-4 py-3 text-center whitespace-nowrap">Desempeño</th>
+                </tr>
+              </thead>
+              <tbody id="teacher-evals-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+        </section>
+      </div><!-- /#teacher-dashboard-view -->
+
+      <!-- Contenedor de Vista Individual del Estudiante -->
+      <div id="student-individual-view" class="space-y-6">
+
+      <!-- RF-02: Encabezado de Perfil del Estudiante con Fotografía Oficial -->
+      <section id="profile-banner" class="rounded-2xl bg-gradient-to-r from-[#1E3A8A] via-[#243B8F] to-[#3730A3] text-white p-5 sm:p-6 shadow-lg">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="relative w-16 h-16 sm:w-[70px] sm:h-[76px] rounded-2xl bg-white/15 border-2 border-white/40 overflow-hidden flex items-center justify-center shrink-0 shadow-md">
+              <img
+                id="student-photo"
+                src=""
+                alt="Fotografía del estudiante"
+                class="hidden w-full h-full object-cover object-top"
+              />
+              <span id="student-avatar" class="text-xl font-extrabold text-indigo-100">IT</span>
+            </div>
+            <div>
+              <p class="text-[11px] uppercase tracking-widest text-indigo-200 font-semibold">Perfil del Estudiante</p>
+              <h2 id="student-name" class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">—</h2>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-indigo-100 mt-1">
+                <span>C.C. <strong id="student-cedula" class="text-white font-semibold">—</strong></span>
+                <span class="opacity-40">•</span>
+                <span>Semestre actual: <strong id="student-semester" class="text-white font-semibold">—</strong></span>
+                <span class="opacity-40 hidden sm:inline">•</span>
+                <span id="student-period-wrap" class="hidden sm:inline">Periodo: <strong id="student-period" class="text-white font-semibold">—</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 self-start md:self-center">
+            <div class="text-left md:text-right">
+              <span class="block text-[10px] uppercase tracking-wider text-indigo-200 font-semibold">Estado</span>
+              <span id="student-status-badge" class="inline-flex items-center gap-1.5 mt-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/20 text-emerald-100 border border-emerald-300/40">
+                <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+                <span>Activo</span>
+              </span>
+            </div>
+            <div
+              id="student-performance-box"
+              class="rounded-2xl px-4 py-2.5 border-2 shadow-lg ring-2 ring-white/35 bg-white text-slate-900 min-w-[205px]"
+            >
+              <span class="block text-[10px] font-extrabold uppercase tracking-wider opacity-80">Nivel de Desempeño</span>
+              <span class="text-base font-black">—</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RF-04: Barra de Filtros Interactivos -->
+      <section id="filters-section" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 no-print">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+            <svg class="w-4 h-4 text-itvec-navy" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+            </svg>
+            Filtros de Consulta
+          </h3>
+          <button
+            id="btn-reset-filters"
+            type="button"
+            class="text-xs font-semibold text-itvec-navy hover:text-itvec-gold transition"
+          >
+            Restablecer filtros
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label for="filter-semester" class="block text-xs font-medium text-slate-600 mb-1">Semestre Académico</label>
+            <select id="filter-semester" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none">
+              <option value="ALL">Todos los semestres (1° a 6°)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filter-period" class="block text-xs font-medium text-slate-600 mb-1">Año / Periodo</label>
+            <select id="filter-period" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none">
+              <option value="ALL">Todos los periodos</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filter-status" class="block text-xs font-medium text-slate-600 mb-1">Estado de Asignatura</label>
+            <select id="filter-status" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none">
+              <option value="ALL">Todos los estados</option>
+              <option value="APROBÓ">APROBÓ</option>
+              <option value="REPROBÓ">REPROBÓ</option>
+              <option value="NO CURSÓ">NO CURSÓ</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filter-search" class="block text-xs font-medium text-slate-600 mb-1">Buscar asignatura</label>
+            <div class="relative">
+              <input
+                id="filter-search"
+                type="search"
+                placeholder="Ej. Epístolas, Teología..."
+                class="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm text-slate-800 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none"
+              />
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RF-03: Tarjetas de Resumen (KPIs) -->
+      <section id="kpi-section" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+          <div class="flex items-start justify-between">
+            <div>
+              <p id="kpi-grade-label" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Promedio Acumulado</p>
+              <p id="kpi-grade-value" class="text-3xl font-extrabold text-itvec-navy mt-2">0.00</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-itvec-navy flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+            </div>
+          </div>
+          <p id="kpi-grade-sub" class="text-xs text-slate-500 mt-3">Escala 0.00 a 5.00</p>
+          <p id="kpi-grade-goal" class="text-[11px] font-semibold text-itvec-indigo mt-1.5"></p>
+        </article>
+
+        <article class="kpi-card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Asistencia General</p>
+              <p id="kpi-attendance-value" class="text-3xl font-extrabold text-[#0D9488] mt-2">0%</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-teal-50 text-[#0D9488] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+          </div>
+          <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+            <div id="kpi-attendance-bar" class="bg-[#0D9488] h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </article>
+
+        <article class="kpi-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Aprobadas / Cursadas</p>
+              <p id="kpi-subjects-value" class="text-3xl font-extrabold text-slate-900 mt-2">0 / 0</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+            </div>
+          </div>
+          <p id="kpi-subjects-sub" class="text-xs text-slate-500 mt-3">0% de aprobación</p>
+        </article>
+
+        <article class="kpi-card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Posición en Ranking</p>
+              <p id="kpi-ranking-value" class="text-3xl font-extrabold text-[#4F46E5] mt-2">—</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-[#4F46E5] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+              </svg>
+            </div>
+          </div>
+          <p id="kpi-ranking-sub" class="text-xs text-slate-500 mt-3">Según semestre seleccionado</p>
+        </article>
+      </section>
+
+      <!-- B: Tarjeta de Avance del Pensum y Materias Pendientes para Grado (24 asignaturas) -->
+      <section id="pensum-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 no-print">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-itvec-navy">Avance del Pensum Académico (Meta de Grado: 24 asignaturas)</h3>
+            <p id="pensum-summary-text" class="text-xs text-slate-500 mt-0.5">Calculando avance acumulado...</p>
+          </div>
+          <span id="pensum-pct-badge" class="self-start sm:self-center inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-50 text-itvec-indigo border border-indigo-200">
+            0% completado
+          </span>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden mb-3.5">
+          <div id="pensum-progress-bar" class="h-2.5 rounded-full bg-gradient-to-r from-[#1E3A8A] via-[#4F46E5] to-[#0D9488] transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <div id="pensum-pending-details" class="space-y-2 text-xs"></div>
+      </section>
+
+      <!-- RF-05: Gráficos Dinámicos con Chart.js -->
+      <section id="charts-section" class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Evolución Semestral</h3>
+              <p class="text-xs text-slate-500">Promedio de notas (0–5) vs. % de asistencia por semestre</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-evolution"></canvas>
+          </div>
+          <div id="chart-evolution-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-itvec-indigo px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+            Calculando análisis de evolución semestral...
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Rendimiento por Asignatura</h3>
+              <p id="chart-subjects-subtitle" class="text-xs text-slate-500">Calificaciones según los filtros activos</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-subjects"></canvas>
+          </div>
+          <div id="chart-subjects-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-[#0D9488] px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+            Calculando análisis por asignatura...
+          </div>
+        </div>
+      </section>
+
+      <!-- E2 + E3 + E4: Evolución de Ranking + Relación Asistencia/Nota + Proyección de Grado -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+        <!-- E2: Curva de Evolución en el Ranking -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
+          <div class="mb-4">
+            <h3 class="text-sm font-bold text-slate-900">Evolución de tu Posición en el Ranking</h3>
+            <p class="text-xs text-slate-500">Trayectoria de tu puesto en calificación y asistencia (puesto #1 arriba)</p>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-student-ranking"></canvas>
+          </div>
+          <div id="chart-ranking-analysis" class="mt-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-itvec-navy px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+            Calculando evolución de ranking...
+          </div>
+        </div>
+
+        <!-- E3 + E4: Correlación Asistencia vs. Calificación + Simulador de Meta -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-bold text-itvec-navy">Análisis de Hábitos y Proyección de Grado</h3>
+            <p class="text-xs text-slate-500">Impacto de tu asistencia en tus calificaciones y meta para tu nivel de desempeño</p>
+          </div>
+          <div id="student-att-corr-box" class="rounded-xl bg-teal-50/60 border border-teal-200 p-4 space-y-2 text-xs text-slate-700">
+            Calculando relación asistencia vs. calificación...
+          </div>
+          <div id="student-grade-sim-box" class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-4 space-y-2 text-xs text-slate-700">
+            Calculando meta de desempeño y proyección de 6° semestre...
+          </div>
+        </div>
+      </section>
+
+      <!-- RF-06: Tabla Dinámica de Calificaciones -->
+      <section id="grades-table-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Detalle de Calificaciones</h3>
+            <p id="table-count-info" class="text-xs text-slate-500">Mostrando 0 asignaturas</p>
+          </div>
+          <div class="text-[11px] text-slate-500 no-print">
+            Haz clic en los encabezados para ordenar
+          </div>
+        </div>
+
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                <th class="sortable px-4 py-3 whitespace-nowrap" data-sort-key="semestreNum" data-sort-dir="asc">
+                  Semestre <span class="sort-indicator">▲</span>
+                </th>
+                <th class="sortable px-4 py-3 whitespace-nowrap" data-sort-key="periodo">
+                  Periodo <span class="sort-indicator">⇅</span>
+                </th>
+                <th class="sortable px-4 py-3" data-sort-key="materia">
+                  Materia <span class="sort-indicator">⇅</span>
+                </th>
+                <th class="sortable px-4 py-3 text-center whitespace-nowrap" data-sort-key="curso">
+                  Cursó <span class="sort-indicator">⇅</span>
+                </th>
+                <th class="sortable px-4 py-3 text-center whitespace-nowrap" data-sort-key="calificacion">
+                  Calificación <span class="sort-indicator">⇅</span>
+                </th>
+                <th class="px-4 py-3 text-center whitespace-nowrap">
+                  Prom. Grupo
+                </th>
+                <th class="px-4 py-3 text-center whitespace-nowrap">
+                  Vs. Grupo
+                </th>
+                <th class="px-4 py-3 text-center whitespace-nowrap">
+                  Desempeño
+                </th>
+                <th class="sortable px-4 py-3 text-center whitespace-nowrap" data-sort-key="asistencia">
+                  % Asistencia <span class="sort-indicator">⇅</span>
+                </th>
+                <th class="sortable px-4 py-3 text-center whitespace-nowrap" data-sort-key="estado">
+                  Estado <span class="sort-indicator">⇅</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="grades-tbody" class="divide-y divide-slate-100 text-sm text-slate-700"></tbody>
+            <tfoot id="grades-tfoot" class="bg-slate-50/90 border-t-2 border-slate-200 text-xs sm:text-sm font-bold text-slate-900"></tfoot>
+          </table>
+        </div>
+
+        <div id="table-empty-state" class="hidden py-12 px-4 text-center">
+          <p class="text-sm font-semibold text-slate-700">No se encontraron asignaturas con esos filtros</p>
+          <p class="text-xs text-slate-500 mt-1">Prueba ajustando el semestre, estado o término de búsqueda.</p>
+        </div>
+      </section>
+      </div><!-- /#student-individual-view -->
+
+      <!-- Pie de página -->
+      <footer class="text-center text-[11px] text-slate-400 pb-6 no-print">
+        <p id="footer-mode-note">Instituto Teológico VEC · Portal Académico (Datos Normalizados según SRS v1.0)</p>
+      </footer>
+
+      <!-- Firmas y pie oficial exclusivo para impresión (@media print) -->
+      <div class="print-only pt-8 mt-6">
+        <div class="grid grid-cols-2 gap-12 max-w-2xl mx-auto mb-6">
+          <div class="text-center">
+            <img src="./assets/firma-director.png" alt="Firma Director ITVEC" class="h-9 w-auto mx-auto mb-1 object-contain" />
+            <div class="border-t border-[#1E3A8A] pt-1.5">
+              <p class="text-xs font-bold text-slate-900">Camilo A. Chinchilla F.</p>
+              <p class="text-[10px] font-bold tracking-wider text-[#1E3A8A]">DIRECTOR ITVEC</p>
+            </div>
+          </div>
+          <div class="text-center">
+            <img src="./assets/firma-coord.png" alt="Firma Coordinación Académica ITVEC" class="h-9 w-auto mx-auto mb-1 object-contain" />
+            <div class="border-t border-[#1E3A8A] pt-1.5">
+              <p class="text-xs font-bold text-slate-900">Camila Yepes H.</p>
+              <p class="text-[10px] font-bold tracking-wider text-[#1E3A8A]">COORDINACIÓN ACADÉMICA ITVEC</p>
+            </div>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-300 text-[10px] text-slate-500 flex justify-between">
+          <span>Instituto Teológico VEC — Capacitando vidas que impacten al mundo · Boletín generado automáticamente</span>
+          <span id="print-footer-date"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
+  <script src="./js/logoAsset.js"></script>
+  <script src="./js/normalizer.js"></script>
+  <script src="./js/dataService.js"></script>
+  <script src="./js/pdfGenerator.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
