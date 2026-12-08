@@ -469,15 +469,41 @@
       hideLoginError();
       try {
         const bundle = await loginStudent(el.inputCedula.value, el.inputPassword.value);
+        resetPasswordVisibility();
         handleAuthenticatedBundle(bundle, true);
       } catch (err) {
         showLoginError(err.message || 'Error al iniciar sesión.');
       }
     });
 
-    el.togglePassword.addEventListener('click', () => {
-      const isPass = el.inputPassword.type === 'password';
-      el.inputPassword.type = isPass ? 'text' : 'password';
+    const syncPasswordToggleBtn = (btn, visible) => {
+      const eyeOpen = btn.querySelector('.icon-eye-open');
+      const eyeOff = btn.querySelector('.icon-eye-off');
+      const label = btn.querySelector('.pwd-toggle-label');
+      eyeOpen?.classList.toggle('hidden', visible);
+      eyeOff?.classList.toggle('hidden', !visible);
+      if (label) label.textContent = visible ? 'Ocultar' : 'Ver';
+      btn.setAttribute('aria-pressed', String(visible));
+      btn.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      btn.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+    };
+
+    const resetPasswordVisibility = () => {
+      document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+        const target = document.getElementById(btn.dataset.togglePassword);
+        if (target) target.type = 'password';
+        syncPasswordToggleBtn(btn, false);
+      });
+    };
+
+    document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.togglePassword);
+        if (!target) return;
+        const nextVisible = target.type === 'password';
+        target.type = nextVisible ? 'text' : 'password';
+        syncPasswordToggleBtn(btn, nextVisible);
+      });
     });
 
     el.btnResetDemoPasswords.addEventListener('click', () => {
@@ -509,6 +535,7 @@
       if (el.recoverOtpCode) el.recoverOtpCode.value = '';
       if (el.recoverNewPassword) el.recoverNewPassword.value = '';
       if (el.recoverConfirmPassword) el.recoverConfirmPassword.value = '';
+      resetPasswordVisibility();
       showRecoveryFeedback(el.recoverPwdFeedback, '');
       showRecoveryFeedback(el.recoverUserFeedback, '');
       if (el.recoverPwdFallback) el.recoverPwdFallback.open = false;
@@ -980,6 +1007,7 @@
       el.recoveryEmailBanner?.classList.add('hidden');
       el.pwdChangeForm.reset();
       el.loginForm.reset();
+      resetPasswordVisibility();
       showLoginView();
       showToast('Sesión cerrada.', 'info');
     });
@@ -1034,6 +1062,7 @@
       el.studentIndividualView?.classList.remove('hidden');
       el.btnDownloadHistoryPdf?.classList.remove('hidden');
       el.loginForm.reset();
+      resetPasswordVisibility();
       renderDemoCredentials();
       showLoginView();
       showToast('Sesión cerrada de forma segura.', 'info');

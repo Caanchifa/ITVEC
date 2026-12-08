@@ -88,6 +88,12 @@ th.sortable[data-sort-dir="desc"] .sort-indicator {
   background: #94a3b8;
 }
 
+/* Ocultar el ícono nativo de Edge/IE para evitar duplicado con el botón Ver/Ocultar */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
 /* Contenedores de gráficos con altura consistente */
 .chart-container {
   position: relative;

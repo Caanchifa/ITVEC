@@ -164,18 +164,25 @@
                 autocomplete="current-password"
                 placeholder="Tu contraseña (o tu cédula si es 1° ingreso)"
                 required
-                class="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-11 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+                class="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-24 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
               />
               <button
                 type="button"
                 id="toggle-password"
-                aria-label="Mostrar u ocultar contraseña"
-                class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600"
+                data-toggle-password="input-password"
+                aria-label="Mostrar contraseña"
+                aria-pressed="false"
+                title="Mostrar contraseña"
+                class="absolute inset-y-1.5 right-1.5 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-indigo-50 hover:text-itvec-navy transition"
               >
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <svg class="icon-eye-open w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                 </svg>
+                <svg class="icon-eye-off hidden w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+                <span class="pwd-toggle-label">Ver</span>
               </button>
             </div>
           </div>
@@ -317,25 +324,61 @@
               <label for="recover-new-password" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
                 Nueva contraseña
               </label>
-              <input
-                id="recover-new-password"
-                type="password"
-                autocomplete="new-password"
-                placeholder="Mín. 8 (letras y núm.)"
-                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
-              />
+              <div class="relative">
+                <input
+                  id="recover-new-password"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="Mín. 8 (letras y núm.)"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 pr-9 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+                />
+                <button
+                  type="button"
+                  data-toggle-password="recover-new-password"
+                  aria-label="Mostrar contraseña"
+                  aria-pressed="false"
+                  title="Mostrar contraseña"
+                  class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-500 hover:text-itvec-navy transition"
+                >
+                  <svg class="icon-eye-open w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  <svg class="icon-eye-off hidden w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div>
               <label for="recover-confirm-password" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
                 Confirmar contraseña
               </label>
-              <input
-                id="recover-confirm-password"
-                type="password"
-                autocomplete="new-password"
-                placeholder="Repite la clave"
-                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-itvec-navy outline-none"
-              />
+              <div class="relative">
+                <input
+                  id="recover-confirm-password"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="Repite la clave"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 pr-9 text-xs text-slate-900 focus:border-itvec-navy outline-none"
+                />
+                <button
+                  type="button"
+                  data-toggle-password="recover-confirm-password"
+                  aria-label="Mostrar contraseña"
+                  aria-pressed="false"
+                  title="Mostrar contraseña"
+                  class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-500 hover:text-itvec-navy transition"
+                >
+                  <svg class="icon-eye-open w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  <svg class="icon-eye-off hidden w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
           <button
@@ -492,28 +535,66 @@
             <label for="input-new-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
               Nueva Contraseña
             </label>
-            <input
-              id="input-new-password"
-              type="password"
-              autocomplete="new-password"
-              placeholder="Mínimo 8 caracteres (letras y números)"
-              required
-              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
-            />
+            <div class="relative">
+              <input
+                id="input-new-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Mínimo 8 caracteres (letras y números)"
+                required
+                class="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-24 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+              />
+              <button
+                type="button"
+                data-toggle-password="input-new-password"
+                aria-label="Mostrar contraseña"
+                aria-pressed="false"
+                title="Mostrar contraseña"
+                class="absolute inset-y-1.5 right-1.5 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-indigo-50 hover:text-itvec-navy transition"
+              >
+                <svg class="icon-eye-open w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <svg class="icon-eye-off hidden w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+                <span class="pwd-toggle-label">Ver</span>
+              </button>
+            </div>
           </div>
 
           <div>
             <label for="input-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
               Confirmar Nueva Contraseña
             </label>
-            <input
-              id="input-confirm-password"
-              type="password"
-              autocomplete="new-password"
-              placeholder="Repite tu nueva contraseña"
-              required
-              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
-            />
+            <div class="relative">
+              <input
+                id="input-confirm-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Repite tu nueva contraseña"
+                required
+                class="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-24 text-sm text-slate-900 focus:border-itvec-navy focus:ring-2 focus:ring-itvec-navy/20 outline-none transition"
+              />
+              <button
+                type="button"
+                data-toggle-password="input-confirm-password"
+                aria-label="Mostrar contraseña"
+                aria-pressed="false"
+                title="Mostrar contraseña"
+                class="absolute inset-y-1.5 right-1.5 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-indigo-50 hover:text-itvec-navy transition"
+              >
+                <svg class="icon-eye-open w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <svg class="icon-eye-off hidden w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+                <span class="pwd-toggle-label">Ver</span>
+              </button>
+            </div>
           </div>
 
           <!-- Lista de requisitos en tiempo real -->
