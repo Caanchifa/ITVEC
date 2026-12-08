@@ -10,15 +10,20 @@
     fetchAllGradesForAdmin,
     fetchAllTeachersDataForAdmin,
     fetchCohortSubjectAverages,
+    fetchRecoveryEmail,
     fetchStudentBundle,
     fetchTeacherBundle,
     getDemoHints,
     getNormalizationAudit,
     loginStudent,
     logoutStudent,
+    requestPasswordRecoveryCode,
+    requestUsernameRecoveryByEmail,
     resetAllLocalPasswords,
     restoreSession,
+    saveRecoveryEmail,
     validateNewPassword,
+    verifyAndResetPasswordWithCode,
   } = global.ITVEC.dataService;
   const { computeKpis } = global.ITVEC.normalizer;
   const { generateAcademicPdf, generateFullHistoryPdf, generateTeacherPdf, classifyGrade } =
@@ -55,6 +60,9 @@
     },
     mustChangePassword: false,
     passwordChangeIsVoluntary: false,
+    recoveryEmail: null,
+    recoveryEmailChecked: false,
+    recoveryEmailBannerDismissed: false,
     filters: {
       semester: 'ALL',
       period: 'ALL',
@@ -103,10 +111,17 @@
     pwdChangeForm: document.getElementById('password-change-form'),
     inputNewPassword: document.getElementById('input-new-password'),
     inputConfirmPassword: document.getElementById('input-confirm-password'),
+    inputRecoveryEmail: document.getElementById('input-recovery-email'),
     pwdChangeError: document.getElementById('pwd-change-error'),
     btnSavePassword: document.getElementById('btn-save-password'),
+    btnSaveOnlyEmail: document.getElementById('btn-save-only-email'),
     btnCancelPasswordChange: document.getElementById('btn-cancel-password-change'),
     btnLogoutFromPwd: document.getElementById('btn-logout-from-pwd'),
+    recoveryEmailBanner: document.getElementById('recovery-email-banner'),
+    bannerRecoveryEmailForm: document.getElementById('banner-recovery-email-form'),
+    bannerRecoveryEmailInput: document.getElementById('banner-recovery-email-input'),
+    btnBannerSaveEmail: document.getElementById('btn-banner-save-email'),
+    btnDismissEmailBanner: document.getElementById('btn-dismiss-email-banner'),
     ruleLength: document.getElementById('rule-length'),
     ruleAlphanum: document.getElementById('rule-alphanum'),
     ruleNotCedula: document.getElementById('rule-not-cedula'),
@@ -131,6 +146,21 @@
     tabRecoverUser: document.getElementById('tab-recover-user'),
     panelRecoverPassword: document.getElementById('panel-recover-password'),
     panelRecoverUser: document.getElementById('panel-recover-user'),
+    otpStep1: document.getElementById('otp-step-1'),
+    otpStep2: document.getElementById('otp-step-2'),
+    otpSentBanner: document.getElementById('otp-sent-banner'),
+    recoverPwdCedula: document.getElementById('recover-pwd-cedula'),
+    btnSendRecoveryCode: document.getElementById('btn-send-recovery-code'),
+    recoverOtpCode: document.getElementById('recover-otp-code'),
+    recoverNewPassword: document.getElementById('recover-new-password'),
+    recoverConfirmPassword: document.getElementById('recover-confirm-password'),
+    btnVerifyRecoveryCode: document.getElementById('btn-verify-recovery-code'),
+    btnResendRecoveryCode: document.getElementById('btn-resend-recovery-code'),
+    recoverPwdFeedback: document.getElementById('recover-pwd-feedback'),
+    recoverPwdFallback: document.getElementById('recover-pwd-fallback'),
+    recoverUserEmail: document.getElementById('recover-user-email'),
+    btnSendUserEmail: document.getElementById('btn-send-user-email'),
+    recoverUserFeedback: document.getElementById('recover-user-feedback'),
     recoverUserRole: document.getElementById('recover-user-role'),
     recoverUserName: document.getElementById('recover-user-name'),
     btnCopyUserMsg: document.getElementById('btn-copy-user-msg'),
@@ -451,7 +481,34 @@
       showToast('Todas las contraseñas locales fueron restablecidas al primer ingreso (clave = cédula).', 'info');
     });
 
-    // Modal de recuperación asistida de usuario y contraseña (A + Profesores)
+    // Modal de recuperación automática por correo (código 6 dígitos) y respaldo WhatsApp
+    const showRecoveryFeedback = (box, message, kind) => {
+      if (!box) return;
+      if (!message) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      const cls =
+        kind === 'success'
+          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+          : 'bg-red-50 border border-red-200 text-red-700';
+      box.className = `rounded-xl px-3.5 py-2.5 text-xs font-medium ${cls}`;
+      box.textContent = message;
+      box.classList.remove('hidden');
+    };
+
+    const resetOtpModalSteps = () => {
+      el.otpStep1?.classList.remove('hidden');
+      el.otpStep2?.classList.add('hidden');
+      if (el.recoverOtpCode) el.recoverOtpCode.value = '';
+      if (el.recoverNewPassword) el.recoverNewPassword.value = '';
+      if (el.recoverConfirmPassword) el.recoverConfirmPassword.value = '';
+      showRecoveryFeedback(el.recoverPwdFeedback, '');
+      showRecoveryFeedback(el.recoverUserFeedback, '');
+      if (el.recoverPwdFallback) el.recoverPwdFallback.open = false;
+    };
+
     const setRecoveryTab = (tab) => {
       const isUser = tab === 'user';
       el.panelRecoverPassword?.classList.toggle('hidden', isUser);
@@ -468,13 +525,18 @@
 
     const closeForgotModal = () => el.forgotPasswordModal?.classList.add('hidden');
     el.btnForgotPassword?.addEventListener('click', () => {
+      resetOtpModalSteps();
+      if (el.recoverPwdCedula && el.inputCedula?.value?.trim()) {
+        el.recoverPwdCedula.value = el.inputCedula.value.trim();
+      }
       setRecoveryTab('password');
       el.forgotPasswordModal?.classList.remove('hidden');
+      el.recoverPwdCedula?.focus();
     });
     el.tabRecoverPassword?.addEventListener('click', () => setRecoveryTab('password'));
     el.tabRecoverUser?.addEventListener('click', () => {
       setRecoveryTab('user');
-      el.recoverUserName?.focus();
+      el.recoverUserEmail?.focus();
     });
     el.btnCloseForgotModal?.addEventListener('click', closeForgotModal);
     el.btnOkForgotModal?.addEventListener('click', closeForgotModal);
@@ -482,8 +544,97 @@
     el.forgotPasswordModal?.addEventListener('click', (e) => {
       if (e.target === el.forgotPasswordModal) closeForgotModal();
     });
+
+    // Paso 1 OTP: enviar código de 6 dígitos al correo registrado
+    el.btnSendRecoveryCode?.addEventListener('click', async () => {
+      const cedula = el.recoverPwdCedula?.value?.trim() || '';
+      showRecoveryFeedback(el.recoverPwdFeedback, '');
+      const origTxt = el.btnSendRecoveryCode.textContent;
+      el.btnSendRecoveryCode.disabled = true;
+      el.btnSendRecoveryCode.textContent = 'Enviando código...';
+      try {
+        const res = await requestPasswordRecoveryCode(cedula);
+        if (el.otpSentBanner) {
+          el.otpSentBanner.innerHTML =
+            `Enviamos un código de <strong>6 dígitos</strong> a <strong>${escapeHtml(
+              res.maskedEmail || 'tu correo registrado'
+            )}</strong> (válido por ${res.expiresInMinutes || 10} min). Revisa también tu carpeta de spam.`;
+        }
+        el.otpStep1?.classList.add('hidden');
+        el.otpStep2?.classList.remove('hidden');
+        el.recoverOtpCode?.focus();
+      } catch (err) {
+        showRecoveryFeedback(el.recoverPwdFeedback, err.message, 'error');
+        if (err.noEmailRegistered && el.recoverPwdFallback) {
+          el.recoverPwdFallback.open = true;
+        }
+      } finally {
+        el.btnSendRecoveryCode.disabled = false;
+        el.btnSendRecoveryCode.textContent = origTxt;
+      }
+    });
+
+    el.btnResendRecoveryCode?.addEventListener('click', () => {
+      el.otpStep2?.classList.add('hidden');
+      el.otpStep1?.classList.remove('hidden');
+      showRecoveryFeedback(el.recoverPwdFeedback, '');
+      el.recoverPwdCedula?.focus();
+    });
+
+    // Paso 2 OTP: verificar código y actualizar contraseña
+    el.btnVerifyRecoveryCode?.addEventListener('click', async () => {
+      const cedula = el.recoverPwdCedula?.value?.trim() || '';
+      const code = el.recoverOtpCode?.value?.trim() || '';
+      const newPassword = el.recoverNewPassword?.value || '';
+      const confirmPassword = el.recoverConfirmPassword?.value || '';
+      showRecoveryFeedback(el.recoverPwdFeedback, '');
+      const origTxt = el.btnVerifyRecoveryCode.textContent;
+      el.btnVerifyRecoveryCode.disabled = true;
+      el.btnVerifyRecoveryCode.textContent = 'Verificando código...';
+      try {
+        const res = await verifyAndResetPasswordWithCode({
+          cedula,
+          code,
+          newPassword,
+          confirmPassword,
+        });
+        showRecoveryFeedback(el.recoverPwdFeedback, res.message, 'success');
+        showToast('¡Contraseña restablecida! Ya puedes iniciar sesión.', 'success');
+        if (el.inputCedula && cedula) el.inputCedula.value = cedula.replace(/\D/g, '');
+        if (el.inputPassword) el.inputPassword.value = '';
+        setTimeout(() => {
+          closeForgotModal();
+          el.inputPassword?.focus();
+        }, 1200);
+      } catch (err) {
+        showRecoveryFeedback(el.recoverPwdFeedback, err.message, 'error');
+      } finally {
+        el.btnVerifyRecoveryCode.disabled = false;
+        el.btnVerifyRecoveryCode.textContent = origTxt;
+      }
+    });
+
+    // Pestaña 2: recuperar usuario por correo electrónico
+    el.btnSendUserEmail?.addEventListener('click', async () => {
+      const email = el.recoverUserEmail?.value?.trim() || '';
+      showRecoveryFeedback(el.recoverUserFeedback, '');
+      const origTxt = el.btnSendUserEmail.textContent;
+      el.btnSendUserEmail.disabled = true;
+      el.btnSendUserEmail.textContent = 'Enviando recordatorio...';
+      try {
+        const res = await requestUsernameRecoveryByEmail(email);
+        showRecoveryFeedback(el.recoverUserFeedback, res.message, 'success');
+      } catch (err) {
+        showRecoveryFeedback(el.recoverUserFeedback, err.message, 'error');
+      } finally {
+        el.btnSendUserEmail.disabled = false;
+        el.btnSendUserEmail.textContent = origTxt;
+      }
+    });
+
     el.btnCopyResetMsg?.addEventListener('click', async () => {
-      const typedCed = el.inputCedula?.value?.trim() || '[mi cédula o código]';
+      const typedCed =
+        el.recoverPwdCedula?.value?.trim() || el.inputCedula?.value?.trim() || '[mi cédula o código]';
       const msg = `Hola Coordinación Académica ITVEC, solicito por favor restablecer mi contraseña del Portal Académico. Mi usuario es: ${typedCed}.`;
       try {
         await navigator.clipboard.writeText(msg);
@@ -501,6 +652,69 @@
         showToast('Solicitud de usuario copiada. Pégala en WhatsApp para enviarla a Coordinación.', 'success');
       } catch {
         showToast(msg, 'info');
+      }
+    });
+
+    // Banner rápido en Dashboard para registrar correo de recuperación
+    el.bannerRecoveryEmailForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const account = state.authAccount || state.student;
+      if (!account) return;
+      const email = el.bannerRecoveryEmailInput?.value?.trim() || '';
+      const origTxt = el.btnBannerSaveEmail?.textContent || 'Guardar';
+      if (el.btnBannerSaveEmail) {
+        el.btnBannerSaveEmail.disabled = true;
+        el.btnBannerSaveEmail.textContent = 'Guardando...';
+      }
+      try {
+        const saved = await saveRecoveryEmail({
+          cedula: account.cedula,
+          role: state.role,
+          email,
+        });
+        state.recoveryEmail = saved;
+        el.recoveryEmailBanner?.classList.add('hidden');
+        showToast(`Correo de recuperación guardado (${saved}).`, 'success');
+      } catch (err) {
+        showToast(err.message || 'No se pudo guardar tu correo de recuperación.', 'error');
+      } finally {
+        if (el.btnBannerSaveEmail) {
+          el.btnBannerSaveEmail.disabled = false;
+          el.btnBannerSaveEmail.textContent = origTxt;
+        }
+      }
+    });
+
+    el.btnDismissEmailBanner?.addEventListener('click', () => {
+      state.recoveryEmailBannerDismissed = true;
+      el.recoveryEmailBanner?.classList.add('hidden');
+    });
+
+    // Guardar solo el correo desde la vista de Cambiar Contraseña (modo voluntario)
+    el.btnSaveOnlyEmail?.addEventListener('click', async () => {
+      hidePwdError();
+      const account = state.authAccount || state.student;
+      if (!account) return;
+      const email = el.inputRecoveryEmail?.value?.trim() || '';
+      if (!email) {
+        showPwdError('Ingresa un correo electrónico válido para guardarlo.');
+        return;
+      }
+      try {
+        const saved = await saveRecoveryEmail({
+          cedula: account.cedula,
+          role: state.role,
+          email,
+        });
+        state.recoveryEmail = saved;
+        el.recoveryEmailBanner?.classList.add('hidden');
+        showToast(`Correo de recuperación actualizado: ${saved}`, 'success');
+        if (!state.mustChangePassword) {
+          state.passwordChangeIsVoluntary = false;
+          showDashboardOnly();
+        }
+      } catch (err) {
+        showPwdError(err.message || 'No fue posible guardar tu correo de recuperación.');
       }
     });
 
@@ -534,6 +748,20 @@
           el.inputNewPassword.value,
           el.inputConfirmPassword.value
         );
+        const recEmailInput = el.inputRecoveryEmail?.value?.trim() || '';
+        if (recEmailInput) {
+          try {
+            const savedEmail = await saveRecoveryEmail({
+              cedula: account.cedula,
+              role: state.role,
+              email: recEmailInput,
+            });
+            state.recoveryEmail = savedEmail;
+            el.recoveryEmailBanner?.classList.add('hidden');
+          } catch (emailErr) {
+            showToast(emailErr.message || 'Contraseña guardada, pero revisa el formato de tu correo.', 'info');
+          }
+        }
         state.mustChangePassword = false;
         const wasVoluntary = state.passwordChangeIsVoluntary;
         state.passwordChangeIsVoluntary = false;
@@ -710,6 +938,10 @@
       state.isAdmin = false;
       state.mustChangePassword = false;
       state.passwordChangeIsVoluntary = false;
+      state.recoveryEmail = null;
+      state.recoveryEmailChecked = false;
+      state.recoveryEmailBannerDismissed = false;
+      el.recoveryEmailBanner?.classList.add('hidden');
       el.pwdChangeForm.reset();
       el.loginForm.reset();
       showLoginView();
@@ -747,6 +979,10 @@
       state.teacherCourseImpacts = [];
       state.mustChangePassword = false;
       state.passwordChangeIsVoluntary = false;
+      state.recoveryEmail = null;
+      state.recoveryEmailChecked = false;
+      state.recoveryEmailBannerDismissed = false;
+      el.recoveryEmailBanner?.classList.add('hidden');
       el.adminToolbar.classList.add('hidden');
       el.adminOverviewSection?.classList.add('hidden');
       el.adminTeachersSection?.classList.add('hidden');
@@ -1537,6 +1773,7 @@
     populateTeacherFilters();
     renderTeacherView();
     showDashboardOnly();
+    ensureRecoveryEmailBanner();
   }
 
   function populateTeacherFilters() {
@@ -2987,16 +3224,49 @@
       )}</strong>. Por tu seguridad, debes reemplazar tu contraseña inicial antes de continuar.`;
       el.btnSavePassword.textContent = 'Guardar nueva contraseña y entrar';
       el.btnCancelPasswordChange.classList.add('hidden');
+      el.btnSaveOnlyEmail?.classList.add('hidden');
     } else {
-      el.pwdChangeTitle.textContent = 'Cambiar mi contraseña';
-      el.pwdChangeSubtitle.innerHTML = `Actualiza la contraseña personal de acceso para <strong class="text-slate-700">${escapeHtml(
+      el.pwdChangeTitle.textContent = 'Cambiar clave o correo de recuperación';
+      el.pwdChangeSubtitle.innerHTML = `Actualiza tu contraseña personal o tu correo de recuperación para <strong class="text-slate-700">${escapeHtml(
         account?.nombreCompleto || ''
       )}</strong>.`;
-      el.btnSavePassword.textContent = 'Actualizar contraseña';
+      el.btnSavePassword.textContent = 'Actualizar contraseña y correo';
       el.btnCancelPasswordChange.classList.remove('hidden');
+      el.btnSaveOnlyEmail?.classList.remove('hidden');
+    }
+
+    if (el.inputRecoveryEmail) {
+      el.inputRecoveryEmail.value = state.recoveryEmail || '';
+      if (!state.recoveryEmail && account?.cedula) {
+        fetchRecoveryEmail(account.cedula).then((saved) => {
+          if (saved) {
+            state.recoveryEmail = saved;
+            if (!el.inputRecoveryEmail.value) el.inputRecoveryEmail.value = saved;
+          }
+        });
+      }
     }
 
     el.inputNewPassword.focus();
+  }
+
+  async function ensureRecoveryEmailBanner() {
+    if (!el.recoveryEmailBanner) return;
+    if (state.recoveryEmailBannerDismissed) {
+      el.recoveryEmailBanner.classList.add('hidden');
+      return;
+    }
+    const account = state.authAccount || state.student;
+    if (!account?.cedula) return;
+    if (!state.recoveryEmailChecked) {
+      state.recoveryEmailChecked = true;
+      state.recoveryEmail = await fetchRecoveryEmail(account.cedula);
+    }
+    if (state.recoveryEmail) {
+      el.recoveryEmailBanner.classList.add('hidden');
+    } else {
+      el.recoveryEmailBanner.classList.remove('hidden');
+    }
   }
 
   function showDashboardOnly() {
@@ -3049,6 +3319,7 @@
     }
 
     showDashboardOnly();
+    ensureRecoveryEmailBanner();
   }
 
   function setRuleState(liElement, passed) {

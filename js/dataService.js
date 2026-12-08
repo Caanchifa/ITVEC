@@ -732,6 +732,238 @@
     return APP_CONFIG.MODE === 'demo' ? activeLocalDataset.audit : null;
   }
 
+  const RECOVERY_EMAIL_STORE_KEY = 'itvec_local_recovery_emails_v1';
+  const RECOVERY_FUNCTION_NAME = 'recuperacion-acceso';
+
+  function loadLocalRecoveryEmails() {
+    try {
+      return JSON.parse(localStorage.getItem(RECOVERY_EMAIL_STORE_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function saveLocalRecoveryEmails(map) {
+    try {
+      localStorage.setItem(RECOVERY_EMAIL_STORE_KEY, JSON.stringify(map));
+    } catch {
+      // Ignora si localStorage está restringido
+    }
+  }
+
+  function isValidEmail(email) {
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email || '').trim());
+  }
+
+  function maskEmailLocal(email) {
+    const [local, domain] = String(email || '').split('@');
+    if (!local || !domain) return '***';
+    const visible = local.length <= 2 ? local[0] : local.slice(0, 2);
+    return `${visible}***@${domain}`;
+  }
+
+  /**
+   * Consulta el correo personal de recuperación del usuario autenticado.
+   */
+  async function fetchRecoveryEmail(cedula) {
+    const cleanCedula = normalizeCedula(cedula);
+    if (APP_CONFIG.MODE === 'supabase') {
+      try {
+        const client = getSupabaseClient();
+        const { data: userData } = await client.auth.getUser();
+        const uid = userData?.user?.id;
+        if (!uid) return null;
+        const { data, error } = await client
+          .from('correos_recuperacion')
+          .select('correo')
+          .eq('auth_user_id', uid)
+          .maybeSingle();
+        if (error) return null;
+        return data?.correo || null;
+      } catch {
+        return null;
+      }
+    }
+    const map = loadLocalRecoveryEmails();
+    return map[cleanCedula]?.correo || null;
+  }
+
+  /**
+   * Registra o actualiza el correo electrónico de recuperación del usuario autenticado.
+   */
+  async function saveRecoveryEmail({ cedula, role, email }) {
+    const cleanCedula = normalizeCedula(cedula);
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Ingresa un correo electrónico válido (ejemplo: tunombre@gmail.com).');
+    }
+
+    const cleanRole = role === 'admin' || role === 'profesor' ? role : 'estudiante';
+
+    if (APP_CONFIG.MODE === 'supabase') {
+      const client = getSupabaseClient();
+      const { data: userData, error: userErr } = await client.auth.getUser();
+      const uid = userData?.user?.id;
+      if (userErr || !uid) {
+        throw new Error('Tu sesión expiró. Vuelve a iniciar sesión para guardar tu correo.');
+      }
+      const { error } = await client.from('correos_recuperacion').upsert(
+        {
+          auth_user_id: uid,
+          cedula: cleanCedula,
+          rol: cleanRole,
+          correo: cleanEmail,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'auth_user_id' }
+      );
+      if (error) {
+        console.warn('[ITVEC Save Recovery Email]', error.message);
+        throw new Error(
+          'No fue posible guardar tu correo de recuperación. Verifica que el módulo de recuperación esté activo en Supabase.'
+        );
+      }
+      return cleanEmail;
+    }
+
+    const map = loadLocalRecoveryEmails();
+    map[cleanCedula] = { cedula: cleanCedula, rol: cleanRole, correo: cleanEmail };
+    saveLocalRecoveryEmails(map);
+    return cleanEmail;
+  }
+
+  async function invokeRecoveryEdgeFunction(payload) {
+    const url = `${APP_CONFIG.SUPABASE_URL}/functions/v1/${RECOVERY_FUNCTION_NAME}`;
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: APP_CONFIG.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${APP_CONFIG.SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new Error(
+        'No fue posible conectar con el servicio de recuperación por correo. Verifica tu conexión o intenta con Coordinación ITVEC.'
+      );
+    }
+
+    let data = {};
+    try {
+      data = await resp.json();
+    } catch {
+      data = {};
+    }
+
+    if (!resp.ok || data.ok === false) {
+      const err = new Error(
+        data.message ||
+          'El servicio automático de códigos por correo aún no está disponible. Usa la opción de WhatsApp con Coordinación ITVEC.'
+      );
+      err.noEmailRegistered = Boolean(data.noEmailRegistered);
+      err.status = resp.status;
+      throw err;
+    }
+
+    return data;
+  }
+
+  /**
+   * Solicita un código OTP de 6 dígitos al correo de recuperación registrado.
+   */
+  async function requestPasswordRecoveryCode(rawCedula) {
+    const cedula = normalizeCedula(rawCedula);
+    if (!cedula || cedula.length < 5) {
+      throw new Error('Ingresa tu número de cédula o código docente (solo números).');
+    }
+
+    if (APP_CONFIG.MODE === 'supabase') {
+      return invokeRecoveryEdgeFunction({ action: 'request_password_code', cedula });
+    }
+
+    // Modo local / QA: simula código 123456 si el usuario registró correo en localStorage
+    const map = loadLocalRecoveryEmails();
+    const rec = map[cedula];
+    if (!rec?.correo) {
+      const err = new Error(
+        'Esta cuenta aún no tiene un correo electrónico de recuperación registrado.'
+      );
+      err.noEmailRegistered = true;
+      throw err;
+    }
+    return {
+      ok: true,
+      maskedEmail: maskEmailLocal(rec.correo),
+      expiresInMinutes: 10,
+      demoCode: '123456',
+    };
+  }
+
+  /**
+   * Verifica el código de 6 dígitos y actualiza la contraseña del usuario.
+   */
+  async function verifyAndResetPasswordWithCode({ cedula, code, newPassword, confirmPassword }) {
+    const cleanCedula = normalizeCedula(cedula);
+    const cleanCode = String(code || '').replace(/\D/g, '').trim();
+    if (!cleanCedula || cleanCode.length !== 6) {
+      throw new Error('Ingresa el código numérico de 6 dígitos que llegó a tu correo.');
+    }
+    const { valid, checks } = validateNewPassword(cleanCedula, newPassword, confirmPassword);
+    if (!valid) {
+      if (!checks.minLength) throw new Error('La nueva contraseña debe tener al menos 8 caracteres.');
+      if (!checks.alphanum) throw new Error('Debe incluir al menos una letra y un número.');
+      if (!checks.notCedula) throw new Error('La nueva contraseña no puede ser igual a tu cédula.');
+      if (!checks.matches) throw new Error('Las contraseñas no coinciden.');
+    }
+
+    if (APP_CONFIG.MODE === 'supabase') {
+      return invokeRecoveryEdgeFunction({
+        action: 'verify_and_reset_password',
+        cedula: cleanCedula,
+        code: cleanCode,
+        newPassword,
+      });
+    }
+
+    if (cleanCode !== '123456') {
+      throw new Error('Código incorrecto (en modo prueba local el código es 123456).');
+    }
+    const store = loadLocalAuthStore();
+    store[cleanCedula] = {
+      passwordHash: await hashPassword(cleanCedula, newPassword),
+      mustChangePassword: false,
+      updatedAt: new Date().toISOString(),
+    };
+    saveLocalAuthStore(store);
+    return {
+      ok: true,
+      message: '¡Contraseña actualizada correctamente! Ya puedes iniciar sesión con tu nueva clave.',
+    };
+  }
+
+  /**
+   * Envía recordatorio del usuario (cédula / código) al correo registrado.
+   */
+  async function requestUsernameRecoveryByEmail(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Ingresa un correo electrónico válido.');
+    }
+
+    if (APP_CONFIG.MODE === 'supabase') {
+      return invokeRecoveryEdgeFunction({ action: 'recover_username', email: cleanEmail });
+    }
+
+    return {
+      ok: true,
+      message:
+        'Si ese correo electrónico está registrado en el Portal ITVEC, recibirás en unos segundos un mensaje con tu usuario de acceso.',
+    };
+  }
+
   ITVEC.dataService = {
     APP_CONFIG,
     loginStudent,
@@ -744,6 +976,11 @@
     fetchCohortSubjectAverages,
     fetchTeacherBundle,
     fetchAllTeachersDataForAdmin,
+    fetchRecoveryEmail,
+    saveRecoveryEmail,
+    requestPasswordRecoveryCode,
+    verifyAndResetPasswordWithCode,
+    requestUsernameRecoveryByEmail,
     getDemoHints,
     getNormalizationAudit,
     resetAllLocalPasswords,
