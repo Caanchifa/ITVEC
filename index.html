@@ -57,7 +57,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261208122804" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261209085842" />
 </head>
 <body class="min-h-screen antialiased">
 
@@ -851,6 +851,13 @@
             >
               <span>Panel de Profesores</span>
             </button>
+            <button
+              id="btn-admin-activity"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm transition"
+            >
+              <span>Actividad / Visitas</span>
+            </button>
           </div>
 
           <div id="admin-student-controls" class="flex flex-wrap items-center gap-2">
@@ -1192,6 +1199,161 @@
           </div>
           <div id="at-matrix-analysis" class="m-4 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-[#0D9488] px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
             Calculando análisis de matriz docente...
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           PANEL DE ACTIVIDAD Y VISITAS (EXCLUSIVO ADMINISTRADOR · AUTO-BORRADO 7 DÍAS)
+           =================================================================== -->
+      <section id="admin-activity-section" class="hidden space-y-5 no-print fade-in">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-extrabold text-itvec-navy">Registro de Actividad y Visitas — ITVEC</h2>
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  Borrado automático: cada 7 días
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Ingresos recientes, descargas de informes PDF, cambios de clave y adopción de cuentas (visible solo para Administración)
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                id="btn-admin-activity-refresh"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-itvec-navy hover:text-white text-itvec-navy text-xs sm:text-sm font-semibold border border-indigo-200 transition"
+              >
+                Actualizar
+              </button>
+              <button
+                id="btn-admin-activity-export-csv"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+              >
+                Exportar CSV (7 días)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ingresos (7 días)</p>
+              <p id="act-kpi-logins" class="text-2xl font-extrabold text-itvec-navy mt-1">0</p>
+              <p id="act-kpi-logins-sub" class="text-[11px] text-slate-500 mt-0.5">0 usuarios únicos</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">PDFs e Impresiones (7d)</p>
+              <p id="act-kpi-pdfs" class="text-2xl font-extrabold text-[#0D9488] mt-1">0</p>
+              <p id="act-kpi-pdfs-sub" class="text-[11px] text-slate-500 mt-0.5">Boletines y reportes</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cuentas Activas (Total)</p>
+              <p id="act-kpi-adopted" class="text-2xl font-extrabold text-[#2563EB] mt-1">0 / 0</p>
+              <p id="act-kpi-adopted-sub" class="text-[11px] text-slate-500 mt-0.5">Ya ingresaron al portal</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Correos de Recuperación</p>
+              <p id="act-kpi-emails" class="text-2xl font-extrabold text-[#7C3AED] mt-1">0</p>
+              <p id="act-kpi-emails-sub" class="text-[11px] text-slate-500 mt-0.5">Claves personalizadas: 0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla 1: Registro cronológico de eventos (últimos 7 días) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Eventos Recientes del Portal (Últimos 7 días)</h3>
+              <p id="act-events-count" class="text-xs text-slate-500">Los registros anteriores a 7 días se eliminan automáticamente</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="act-filter-event"
+                aria-label="Filtrar tipo de evento"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todos los eventos</option>
+                <option value="login">Ingresos</option>
+                <option value="pdf">Descargas PDF</option>
+                <option value="imprimir">Impresiones</option>
+                <option value="cambio_clave">Cambios de clave</option>
+                <option value="registro_correo">Registro de correo</option>
+              </select>
+              <select
+                id="act-filter-role"
+                aria-label="Filtrar por rol"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todos los roles</option>
+                <option value="estudiante">Estudiantes</option>
+                <option value="profesor">Profesores</option>
+                <option value="admin">Administrador</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3 whitespace-nowrap">Fecha y Hora</th>
+                  <th class="px-4 py-3">Usuario</th>
+                  <th class="px-4 py-3 text-center">Rol</th>
+                  <th class="px-4 py-3 text-center">Evento</th>
+                  <th class="px-4 py-3">Detalle</th>
+                  <th class="px-4 py-3 text-center">Dispositivo</th>
+                </tr>
+              </thead>
+              <tbody id="act-events-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabla 2: Adopción de cuentas (Estudiantes y Docentes) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div>
+              <h3 class="text-sm font-bold text-itvec-navy">Estado de Adopción de Cuentas (Estudiantes y Docentes)</h3>
+              <p id="act-accounts-count" class="text-xs text-slate-500">Último ingreso, cambio de contraseña inicial y correo de recuperación</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="act-accounts-filter-status"
+                aria-label="Filtrar estado de adopción"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todas las cuentas</option>
+                <option value="ACTIVE">Ya ingresaron</option>
+                <option value="PENDING">Aún sin ingresar</option>
+              </select>
+              <select
+                id="act-accounts-filter-role"
+                aria-label="Filtrar rol de cuentas"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-itvec-indigo outline-none"
+              >
+                <option value="ALL">Todos los roles</option>
+                <option value="estudiante">Estudiantes</option>
+                <option value="profesor">Profesores</option>
+                <option value="admin">Administrador</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  <th class="px-4 py-3">Nombre y Usuario</th>
+                  <th class="px-4 py-3 text-center">Rol</th>
+                  <th class="px-4 py-3 text-center whitespace-nowrap">Último Ingreso</th>
+                  <th class="px-4 py-3 text-center">Clave Personal</th>
+                  <th class="px-4 py-3 text-center">Correo Recup.</th>
+                  <th class="px-4 py-3 text-center">Eventos (7d)</th>
+                </tr>
+              </thead>
+              <tbody id="act-accounts-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1827,10 +1989,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261208122804"></script>
-  <script src="./js/normalizer.js?v=20261208122804"></script>
-  <script src="./js/dataService.js?v=20261208122804"></script>
-  <script src="./js/pdfGenerator.js?v=20261208122804"></script>
-  <script src="./js/app.js?v=20261208122804"></script>
+  <script src="./js/logoAsset.js?v=20261209085842"></script>
+  <script src="./js/normalizer.js?v=20261209085842"></script>
+  <script src="./js/dataService.js?v=20261209085842"></script>
+  <script src="./js/pdfGenerator.js?v=20261209085842"></script>
+  <script src="./js/app.js?v=20261209085842"></script>
 </body>
 </html>

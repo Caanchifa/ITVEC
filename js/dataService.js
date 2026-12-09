@@ -1091,6 +1091,110 @@
     };
   }
 
+  const LOCAL_ACTIVITY_KEY = 'itvec_local_activity_7d_v1';
+
+  function detectDeviceType() {
+    try {
+      const isMob =
+        (typeof global.innerWidth === 'number' && global.innerWidth < 768) ||
+        /Mobi|Android|iPhone|iPad|iPod/i.test(global.navigator?.userAgent || '');
+      return isMob ? 'Móvil' : 'Escritorio';
+    } catch {
+      return 'Escritorio';
+    }
+  }
+
+  /**
+   * Registra un evento ligero de actividad (no bloqueante, retención automática 7 días).
+   */
+  async function logPortalActivity(evento, detalle) {
+    const dispositivo = detectDeviceType();
+    if (APP_CONFIG.MODE === 'supabase') {
+      try {
+        const client = getSupabaseClient();
+        await client.rpc('registrar_actividad_portal', {
+          p_evento: String(evento || ''),
+          p_detalle: detalle ? String(detalle).slice(0, 120) : null,
+          p_dispositivo: dispositivo,
+        });
+      } catch {
+        // Silencioso para nunca interrumpir la experiencia del usuario
+      }
+      return;
+    }
+
+    try {
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const list = JSON.parse(localStorage.getItem(LOCAL_ACTIVITY_KEY) || '[]').filter(
+        (x) => new Date(x.createdAt).getTime() >= cutoff
+      );
+      list.unshift({
+        id: Date.now(),
+        usuario: 'local',
+        nombre: 'Usuario Demo',
+        rol: 'admin',
+        evento,
+        detalle: detalle || null,
+        dispositivo,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem(LOCAL_ACTIVITY_KEY, JSON.stringify(list.slice(0, 200)));
+    } catch {
+      // Ignora restricciones de almacenamiento local
+    }
+  }
+
+  /**
+   * Consulta actividad de los últimos 7 días y adopción de cuentas (exclusivo Admin).
+   */
+  async function fetchAdminActivityBundle() {
+    if (APP_CONFIG.MODE === 'supabase') {
+      const client = getSupabaseClient();
+      const [evResp, accResp] = await Promise.all([
+        client.rpc('get_actividad_portal_admin', { p_limit: 250 }),
+        client.rpc('get_adopcion_cuentas_admin'),
+      ]);
+      if (evResp.error) {
+        throw new Error(evResp.error.message || 'No fue posible consultar el registro de actividad.');
+      }
+      if (accResp.error) {
+        throw new Error(accResp.error.message || 'No fue posible consultar la adopción de cuentas.');
+      }
+      return {
+        events: (evResp.data || []).map((r) => ({
+          id: r.id,
+          usuario: r.usuario,
+          nombre: r.nombre,
+          rol: r.rol,
+          evento: r.evento,
+          detalle: r.detalle || '',
+          dispositivo: r.dispositivo || 'Escritorio',
+          createdAt: r.created_at,
+        })),
+        accounts: (accResp.data || []).map((a) => ({
+          usuario: a.usuario,
+          nombre: a.nombre,
+          rol: a.rol,
+          ultimoIngreso: a.ultimo_ingreso,
+          cambioClave: Boolean(a.cambio_clave),
+          tieneCorreo: Boolean(a.tiene_correo),
+          eventos7d: Number(a.eventos_7d || 0),
+        })),
+      };
+    }
+
+    let events = [];
+    try {
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      events = JSON.parse(localStorage.getItem(LOCAL_ACTIVITY_KEY) || '[]').filter(
+        (x) => new Date(x.createdAt).getTime() >= cutoff
+      );
+    } catch {
+      events = [];
+    }
+    return { events, accounts: [] };
+  }
+
   ITVEC.dataService = {
     APP_CONFIG,
     loginStudent,
@@ -1103,6 +1207,8 @@
     fetchCohortSubjectAverages,
     fetchTeacherBundle,
     fetchAllTeachersDataForAdmin,
+    logPortalActivity,
+    fetchAdminActivityBundle,
     fetchRecoveryEmail,
     saveRecoveryEmail,
     requestPasswordRecoveryCode,

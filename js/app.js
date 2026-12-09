@@ -7,6 +7,7 @@
   const {
     APP_CONFIG,
     changeStudentPassword,
+    fetchAdminActivityBundle,
     fetchAllGradesForAdmin,
     fetchAllTeachersDataForAdmin,
     fetchCohortSubjectAverages,
@@ -15,6 +16,7 @@
     fetchTeacherBundle,
     getDemoHints,
     getNormalizationAudit,
+    logPortalActivity,
     loginStudent,
     logoutStudent,
     requestPasswordRecoveryCode,
@@ -39,9 +41,11 @@
     adminOverviewActive: false,
     adminTeachersActive: false,
     adminTeacherDetailActive: false,
+    adminActivityActive: false,
     adminAllGrades: null,
     adminAllGradesLoading: null,
     adminTeachersData: null,
+    adminActivityData: null,
     adminStudentSemester: 'ALL',
     adminTeacherSemester: 'ALL',
     adminSearchQuery: '',
@@ -174,6 +178,26 @@
     adminAccountLabel: document.getElementById('admin-account-label'),
     btnAdminOverview: document.getElementById('btn-admin-overview'),
     btnAdminTeachers: document.getElementById('btn-admin-teachers'),
+    btnAdminActivity: document.getElementById('btn-admin-activity'),
+    adminActivitySection: document.getElementById('admin-activity-section'),
+    btnAdminActivityRefresh: document.getElementById('btn-admin-activity-refresh'),
+    btnAdminActivityExportCsv: document.getElementById('btn-admin-activity-export-csv'),
+    actKpiLogins: document.getElementById('act-kpi-logins'),
+    actKpiLoginsSub: document.getElementById('act-kpi-logins-sub'),
+    actKpiPdfs: document.getElementById('act-kpi-pdfs'),
+    actKpiPdfsSub: document.getElementById('act-kpi-pdfs-sub'),
+    actKpiAdopted: document.getElementById('act-kpi-adopted'),
+    actKpiAdoptedSub: document.getElementById('act-kpi-adopted-sub'),
+    actKpiEmails: document.getElementById('act-kpi-emails'),
+    actKpiEmailsSub: document.getElementById('act-kpi-emails-sub'),
+    actEventsCount: document.getElementById('act-events-count'),
+    actFilterEvent: document.getElementById('act-filter-event'),
+    actFilterRole: document.getElementById('act-filter-role'),
+    actEventsTbody: document.getElementById('act-events-tbody'),
+    actAccountsCount: document.getElementById('act-accounts-count'),
+    actAccountsFilterStatus: document.getElementById('act-accounts-filter-status'),
+    actAccountsFilterRole: document.getElementById('act-accounts-filter-role'),
+    actAccountsTbody: document.getElementById('act-accounts-tbody'),
     adminStudentControls: document.getElementById('admin-student-controls'),
     adminStudentSemester: document.getElementById('admin-student-semester'),
     adminStudentSearch: document.getElementById('admin-student-search'),
@@ -474,6 +498,14 @@
       try {
         const bundle = await loginStudent(el.inputCedula.value, el.inputPassword.value);
         resetPasswordVisibility();
+        logPortalActivity(
+          'login',
+          bundle.isAdmin
+            ? 'Ingreso Administrador'
+            : bundle.isTeacher
+              ? 'Ingreso Profesor'
+              : 'Ingreso Estudiante'
+        );
         handleAuthenticatedBundle(bundle, true);
       } catch (err) {
         showLoginError(err.message || 'Error al iniciar sesión.');
@@ -710,6 +742,7 @@
         });
         state.recoveryEmail = saved;
         el.recoveryEmailBanner?.classList.add('hidden');
+        logPortalActivity('registro_correo', 'Correo registrado desde aviso superior');
         showToast(`Correo de recuperación guardado (${saved}).`, 'success');
       } catch (err) {
         showToast(err.message || 'No se pudo guardar tu correo de recuperación.', 'error');
@@ -744,6 +777,7 @@
         });
         state.recoveryEmail = saved;
         el.recoveryEmailBanner?.classList.add('hidden');
+        logPortalActivity('registro_correo', 'Correo actualizado en seguridad');
         showToast(`Correo de recuperación actualizado: ${saved}`, 'success');
         if (!state.mustChangePassword) {
           state.passwordChangeIsVoluntary = false;
@@ -801,6 +835,7 @@
         state.mustChangePassword = false;
         const wasVoluntary = state.passwordChangeIsVoluntary;
         state.passwordChangeIsVoluntary = false;
+        logPortalActivity('cambio_clave', wasVoluntary ? 'Cambio voluntario' : 'Primer ingreso');
         el.pwdChangeForm.reset();
         renderDemoCredentials();
         if (state.isTeacher && state.teacher) {
@@ -849,6 +884,7 @@
       if (!state.isAdmin) return;
       state.adminTeachersActive = false;
       state.adminTeacherDetailActive = false;
+      state.adminActivityActive = false;
       state.adminOverviewActive = !state.adminOverviewActive;
       await syncAdminViewMode();
     });
@@ -857,13 +893,39 @@
       if (!state.isAdmin) return;
       state.adminOverviewActive = false;
       state.adminTeacherDetailActive = false;
+      state.adminActivityActive = false;
       state.adminTeachersActive = !state.adminTeachersActive;
       await syncAdminViewMode();
     });
 
+    el.btnAdminActivity?.addEventListener('click', async () => {
+      if (!state.isAdmin) return;
+      state.adminOverviewActive = false;
+      state.adminTeachersActive = false;
+      state.adminTeacherDetailActive = false;
+      state.adminActivityActive = !state.adminActivityActive;
+      await syncAdminViewMode();
+    });
+
+    el.btnAdminActivityRefresh?.addEventListener('click', async () => {
+      if (!state.isAdmin) return;
+      await loadAndRenderAdminActivity(true);
+    });
+
+    el.btnAdminActivityExportCsv?.addEventListener('click', () => {
+      if (!state.isAdmin) return;
+      exportAdminActivityCsv();
+    });
+
+    el.actFilterEvent?.addEventListener('change', () => renderAdminActivityEvents());
+    el.actFilterRole?.addEventListener('change', () => renderAdminActivityEvents());
+    el.actAccountsFilterStatus?.addEventListener('change', () => renderAdminActivityAccounts());
+    el.actAccountsFilterRole?.addEventListener('change', () => renderAdminActivityAccounts());
+
     el.btnBackToAdminTeachers?.addEventListener('click', async () => {
       if (!state.isAdmin) return;
       state.adminTeacherDetailActive = false;
+      state.adminActivityActive = false;
       state.adminTeachersActive = true;
       await syncAdminViewMode();
     });
@@ -966,6 +1028,7 @@
     el.adminStudentSelect.addEventListener('change', async (e) => {
       const selectedVal = e.target.value;
       if (!selectedVal) return;
+      state.adminActivityActive = false;
       if (selectedVal === 'ALL') {
         state.adminTeachersActive = false;
         state.adminTeacherDetailActive = false;
@@ -983,8 +1046,9 @@
     el.adminPrevStudent.addEventListener('click', async () => {
       const list = getFilteredAdminStudents();
       if (!state.isAdmin || list.length === 0) return;
-      if (state.adminOverviewActive) {
+      if (state.adminOverviewActive || state.adminActivityActive) {
         state.adminOverviewActive = false;
+        state.adminActivityActive = false;
         await syncAdminViewMode();
       }
       const idx = list.findIndex((s) => s.cedula === state.student?.cedula);
@@ -995,8 +1059,9 @@
     el.adminNextStudent.addEventListener('click', async () => {
       const list = getFilteredAdminStudents();
       if (!state.isAdmin || list.length === 0) return;
-      if (state.adminOverviewActive) {
+      if (state.adminOverviewActive || state.adminActivityActive) {
         state.adminOverviewActive = false;
+        state.adminActivityActive = false;
         await syncAdminViewMode();
       }
       const idx = list.findIndex((s) => s.cedula === state.student?.cedula);
@@ -1049,9 +1114,11 @@
       state.adminOverviewActive = false;
       state.adminTeachersActive = false;
       state.adminTeacherDetailActive = false;
+      state.adminActivityActive = false;
       state.adminAllGrades = null;
       state.adminAllGradesLoading = null;
       state.adminTeachersData = null;
+      state.adminActivityData = null;
       state.adminStudentSemester = 'ALL';
       state.adminTeacherSemester = 'ALL';
       state.adminSearchQuery = '';
@@ -1079,6 +1146,7 @@
       el.adminToolbar.classList.add('hidden');
       el.adminOverviewSection?.classList.add('hidden');
       el.adminTeachersSection?.classList.add('hidden');
+      el.adminActivitySection?.classList.add('hidden');
       el.teacherDashboardView?.classList.add('hidden');
       el.studentIndividualView?.classList.remove('hidden');
       el.btnDownloadHistoryPdf?.classList.remove('hidden');
@@ -1173,6 +1241,7 @@
             ranking: state.teacherRanking,
             selectedCourseKey: state.teacherFilters.course,
           });
+          logPortalActivity('pdf_docente', state.teacher.nombreCompleto);
           showToast(`Informe de Evaluación Docente de ${state.teacher.nombreCompleto} descargado.`, 'success');
         } catch (err) {
           console.error(err);
@@ -1203,6 +1272,10 @@
           kpis,
           scopeLabel,
         });
+        logPortalActivity(
+          'pdf_estudiante',
+          targetSemNum ? `${targetSemNum}° Semestre (${state.student.nombreCompleto})` : state.student.nombreCompleto
+        );
         showToast(
           targetSemNum
             ? `Informe PDF del ${targetSemNum}° Semestre generado correctamente.`
@@ -1227,6 +1300,7 @@
           allRecords: state.allRecords,
           studentRanking: state.studentRanking,
         });
+        logPortalActivity('pdf_historial', state.student.nombreCompleto);
         showToast('Historial Académico Completo descargado en PDF.', 'success');
       } catch (err) {
         console.error(err);
@@ -1238,6 +1312,12 @@
 
     el.btnPrint.addEventListener('click', () => {
       updatePrintMetadata();
+      logPortalActivity(
+        'imprimir',
+        state.isTeacher || state.adminTeacherDetailActive
+          ? state.teacher?.nombreCompleto || 'Vista docente'
+          : state.student?.nombreCompleto || 'Vista estudiante'
+      );
       global.print();
     });
   }
@@ -1646,11 +1726,33 @@
     if (!state.isAdmin) return;
 
     const inTeacherScope = state.adminTeachersActive || state.adminTeacherDetailActive;
-    el.adminStudentControls?.classList.toggle('hidden', inTeacherScope);
-    el.adminTeacherControls?.classList.toggle('hidden', !inTeacherScope);
-    if (!inTeacherScope) {
+    const hideSelectors = state.adminActivityActive;
+    el.adminStudentControls?.classList.toggle('hidden', inTeacherScope || hideSelectors);
+    el.adminTeacherControls?.classList.toggle('hidden', !inTeacherScope || hideSelectors);
+    if (!inTeacherScope && !hideSelectors) {
       renderAdminToolbar();
     }
+
+    // 0. Vista Actividad / Visitas (Últimos 7 días — borrado automático)
+    if (state.adminActivityActive) {
+      el.btnAdminOverview.textContent = 'Resumen por Curso / Materia';
+      if (el.btnAdminTeachers) el.btnAdminTeachers.textContent = 'Panel de Profesores';
+      if (el.btnAdminActivity) el.btnAdminActivity.textContent = '← Volver a Estudiantes';
+      if (el.adminAccountLabel) {
+        el.adminAccountLabel.textContent = `C.C. ${formatCedula(state.authAccount.cedula)} · Registro 7 días`;
+      }
+      el.studentIndividualView.classList.add('hidden');
+      el.adminOverviewSection.classList.add('hidden');
+      el.adminTeachersSection?.classList.add('hidden');
+      el.teacherDashboardView?.classList.add('hidden');
+      el.adminActivitySection?.classList.remove('hidden');
+      el.btnDownloadHistoryPdf?.classList.add('hidden');
+      await loadAndRenderAdminActivity(false);
+      return;
+    }
+
+    el.adminActivitySection?.classList.add('hidden');
+    if (el.btnAdminActivity) el.btnAdminActivity.textContent = 'Actividad / Visitas';
 
     // 1. Vista Detalle de un Profesor (auditando desde Admin)
     if (state.adminTeacherDetailActive) {
@@ -1745,6 +1847,237 @@
     el.studentIndividualView.classList.remove('hidden');
     el.btnDownloadHistoryPdf?.classList.remove('hidden');
     updatePdfButtonLabel();
+  }
+
+  // ===========================================================================
+  // PANEL DE ACTIVIDAD Y VISITAS (EXCLUSIVO ADMINISTRADOR · AUTO-BORRADO 7 DÍAS)
+  // ===========================================================================
+  const ACTIVITY_EVENT_META = {
+    login: { label: 'Ingreso', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+    pdf_estudiante: { label: 'PDF Estudiante', cls: 'bg-[#D1FAE5] text-[#047857]' },
+    pdf_historial: { label: 'PDF Historial', cls: 'bg-[#E0E7FF] text-[#3730A3]' },
+    pdf_docente: { label: 'PDF Docente', cls: 'bg-[#CCFBF1] text-[#0F766E]' },
+    imprimir: { label: 'Imprimir', cls: 'bg-slate-200 text-slate-700' },
+    cambio_clave: { label: 'Cambió clave', cls: 'bg-[#FEF3C7] text-[#B45309]' },
+    registro_correo: { label: 'Registró correo', cls: 'bg-[#F3E8FF] text-[#7E22CE]' },
+  };
+
+  function formatActivityDateTime(isoStr) {
+    if (!isoStr) return 'Sin ingreso';
+    try {
+      return new Intl.DateTimeFormat('es-CO', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(isoStr));
+    } catch {
+      return String(isoStr);
+    }
+  }
+
+  function renderRolePill(rol) {
+    if (rol === 'admin') {
+      return '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-itvec-navy">Admin</span>';
+    }
+    if (rol === 'profesor') {
+      return '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-[#0F766E]">Profesor</span>';
+    }
+    return '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">Estudiante</span>';
+  }
+
+  async function loadAndRenderAdminActivity(showFeedbackToast) {
+    if (!state.isAdmin) return;
+    if (el.actEventsTbody) {
+      el.actEventsTbody.innerHTML =
+        '<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-500">Consultando actividad de los últimos 7 días...</td></tr>';
+    }
+    if (el.actAccountsTbody) {
+      el.actAccountsTbody.innerHTML =
+        '<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-500">Consultando estado de cuentas...</td></tr>';
+    }
+    if (el.btnAdminActivityRefresh) el.btnAdminActivityRefresh.disabled = true;
+
+    try {
+      state.adminActivityData = await fetchAdminActivityBundle();
+      renderAdminActivityView();
+      if (showFeedbackToast) {
+        showToast('Registro de actividad actualizado (ventana automática de 7 días).', 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'No se pudo cargar el registro de actividad.', 'error');
+      if (el.actEventsTbody) {
+        el.actEventsTbody.innerHTML =
+          '<tr><td colspan="6" class="px-4 py-6 text-center text-xs text-rose-600">No fue posible cargar los registros.</td></tr>';
+      }
+    } finally {
+      if (el.btnAdminActivityRefresh) el.btnAdminActivityRefresh.disabled = false;
+    }
+  }
+
+  function renderAdminActivityView() {
+    const data = state.adminActivityData || { events: [], accounts: [] };
+    const events = data.events || [];
+    const accounts = data.accounts || [];
+
+    const loginEvents = events.filter((e) => e.evento === 'login');
+    const uniqueLoginUsers = new Set(loginEvents.map((e) => e.usuario)).size;
+    const pdfEvents = events.filter(
+      (e) =>
+        e.evento === 'pdf_estudiante' ||
+        e.evento === 'pdf_historial' ||
+        e.evento === 'pdf_docente' ||
+        e.evento === 'imprimir'
+    );
+    const adoptedAccounts = accounts.filter((a) => Boolean(a.ultimoIngreso));
+    const emailCount = accounts.filter((a) => a.tieneCorreo).length;
+    const customPwdCount = accounts.filter((a) => a.cambioClave).length;
+
+    if (el.actKpiLogins) el.actKpiLogins.textContent = String(loginEvents.length);
+    if (el.actKpiLoginsSub) {
+      el.actKpiLoginsSub.textContent = `${uniqueLoginUsers} usuario(s) único(s) · ${events.length} evento(s) total`;
+    }
+    if (el.actKpiPdfs) el.actKpiPdfs.textContent = String(pdfEvents.length);
+    if (el.actKpiPdfsSub) {
+      const onlyPdfs = events.filter((e) => e.evento.startsWith('pdf_')).length;
+      const prints = events.filter((e) => e.evento === 'imprimir').length;
+      el.actKpiPdfsSub.textContent = `${onlyPdfs} PDF(s) · ${prints} impresión(es)`;
+    }
+    if (el.actKpiAdopted) {
+      el.actKpiAdopted.textContent = `${adoptedAccounts.length} / ${accounts.length}`;
+    }
+    if (el.actKpiAdoptedSub) {
+      const pct = accounts.length > 0 ? Math.round((adoptedAccounts.length / accounts.length) * 100) : 0;
+      el.actKpiAdoptedSub.textContent = `${pct}% del total ya ingresó al portal`;
+    }
+    if (el.actKpiEmails) el.actKpiEmails.textContent = String(emailCount);
+    if (el.actKpiEmailsSub) {
+      el.actKpiEmailsSub.textContent = `Claves personalizadas: ${customPwdCount}`;
+    }
+
+    renderAdminActivityEvents();
+    renderAdminActivityAccounts();
+  }
+
+  function renderAdminActivityEvents() {
+    if (!el.actEventsTbody) return;
+    const events = state.adminActivityData?.events || [];
+    const evFilter = el.actFilterEvent?.value || 'ALL';
+    const roleFilter = el.actFilterRole?.value || 'ALL';
+
+    const filtered = events.filter((e) => {
+      if (roleFilter !== 'ALL' && e.rol !== roleFilter) return false;
+      if (evFilter === 'ALL') return true;
+      if (evFilter === 'pdf') return e.evento.startsWith('pdf_');
+      return e.evento === evFilter;
+    });
+
+    if (el.actEventsCount) {
+      el.actEventsCount.textContent = `Mostrando ${filtered.length} de ${events.length} evento(s) registrados en los últimos 7 días`;
+    }
+
+    el.actEventsTbody.innerHTML =
+      filtered.length > 0
+        ? filtered
+            .map((e) => {
+              const meta = ACTIVITY_EVENT_META[e.evento] || {
+                label: e.evento,
+                cls: 'bg-slate-100 text-slate-700',
+              };
+              return `
+                <tr class="hover:bg-slate-50 transition-colors">
+                  <td class="px-4 py-2.5 whitespace-nowrap text-xs font-medium text-slate-600">${escapeHtml(formatActivityDateTime(e.createdAt))}</td>
+                  <td class="px-4 py-2.5">
+                    <span class="font-semibold text-slate-900 block">${escapeHtml(e.nombre)}</span>
+                    <span class="text-[11px] text-slate-500">${escapeHtml(e.usuario)}</span>
+                  </td>
+                  <td class="px-4 py-2.5 text-center">${renderRolePill(e.rol)}</td>
+                  <td class="px-4 py-2.5 text-center">
+                    <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${meta.cls}">${escapeHtml(meta.label)}</span>
+                  </td>
+                  <td class="px-4 py-2.5 text-xs text-slate-600">${escapeHtml(e.detalle || '—')}</td>
+                  <td class="px-4 py-2.5 text-center text-xs font-semibold text-slate-600">${escapeHtml(e.dispositivo)}</td>
+                </tr>`;
+            })
+            .join('')
+        : '<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-500">Aún no hay eventos registrados con este filtro en los últimos 7 días. Los nuevos ingresos y descargas aparecerán aquí automáticamente.</td></tr>';
+  }
+
+  function renderAdminActivityAccounts() {
+    if (!el.actAccountsTbody) return;
+    const accounts = state.adminActivityData?.accounts || [];
+    const statusFilter = el.actAccountsFilterStatus?.value || 'ALL';
+    const roleFilter = el.actAccountsFilterRole?.value || 'ALL';
+
+    const filtered = accounts.filter((a) => {
+      if (roleFilter !== 'ALL' && a.rol !== roleFilter) return false;
+      if (statusFilter === 'ACTIVE' && !a.ultimoIngreso) return false;
+      if (statusFilter === 'PENDING' && a.ultimoIngreso) return false;
+      return true;
+    });
+
+    if (el.actAccountsCount) {
+      el.actAccountsCount.textContent = `Mostrando ${filtered.length} de ${accounts.length} cuentas registradas`;
+    }
+
+    el.actAccountsTbody.innerHTML =
+      filtered.length > 0
+        ? filtered
+            .map((a) => {
+              const pwdBadge = a.cambioClave
+                ? '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1FAE5] text-[#047857]">Personalizada</span>'
+                : '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B45309]">Inicial</span>';
+              const mailBadge = a.tieneCorreo
+                ? '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1FAE5] text-[#047857]">Registrado</span>'
+                : '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">Pendiente</span>';
+              const lastLoginHtml = a.ultimoIngreso
+                ? `<span class="text-xs font-semibold text-slate-700">${escapeHtml(formatActivityDateTime(a.ultimoIngreso))}</span>`
+                : '<span class="text-xs text-slate-400">Sin ingresar</span>';
+              return `
+                <tr class="hover:bg-slate-50 transition-colors">
+                  <td class="px-4 py-2.5">
+                    <span class="font-semibold text-slate-900 block">${escapeHtml(a.nombre)}</span>
+                    <span class="text-[11px] text-slate-500">${escapeHtml(a.usuario)}</span>
+                  </td>
+                  <td class="px-4 py-2.5 text-center">${renderRolePill(a.rol)}</td>
+                  <td class="px-4 py-2.5 text-center whitespace-nowrap">${lastLoginHtml}</td>
+                  <td class="px-4 py-2.5 text-center">${pwdBadge}</td>
+                  <td class="px-4 py-2.5 text-center">${mailBadge}</td>
+                  <td class="px-4 py-2.5 text-center font-bold text-itvec-navy">${a.eventos7d}</td>
+                </tr>`;
+            })
+            .join('')
+        : '<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-500">No hay cuentas que coincidan con este filtro.</td></tr>';
+  }
+
+  function exportAdminActivityCsv() {
+    const events = state.adminActivityData?.events || [];
+    if (events.length === 0) {
+      showToast('No hay eventos de los últimos 7 días para exportar.', 'info');
+      return;
+    }
+    const header = ['Fecha y Hora', 'Usuario', 'Nombre', 'Rol', 'Evento', 'Detalle', 'Dispositivo'];
+    const lines = [header.join(';')];
+    events.forEach((e) => {
+      const evLabel = ACTIVITY_EVENT_META[e.evento]?.label || e.evento;
+      lines.push(
+        [
+          `"${formatActivityDateTime(e.createdAt)}"`,
+          e.usuario,
+          `"${String(e.nombre || '').replace(/"/g, '""')}"`,
+          e.rol,
+          `"${evLabel}"`,
+          `"${String(e.detalle || '').replace(/"/g, '""')}"`,
+          e.dispositivo,
+        ].join(';')
+      );
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Actividad_Portal_ITVEC_Ultimos_7_Dias.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Registro de actividad (últimos 7 días) exportado a CSV.', 'success');
   }
 
   // ===========================================================================
