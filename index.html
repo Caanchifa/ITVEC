@@ -57,7 +57,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261210073426" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261211113357" />
 </head>
 <body class="min-h-screen antialiased">
 
@@ -186,6 +186,9 @@
               </button>
             </div>
           </div>
+
+          <!-- Aviso de cierre automático por inactividad (3 minutos) -->
+          <div id="login-inactivity-banner" class="hidden rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-medium text-amber-900"></div>
 
           <!-- Mensaje de error -->
           <div id="login-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"></div>
@@ -495,6 +498,42 @@
             </div>
           </div>
         </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de aviso previo al cierre automático de sesión por inactividad (3 minutos) -->
+  <div id="idle-timeout-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-amber-200 fade-in text-center space-y-4">
+      <div class="mx-auto w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 border border-amber-300 flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <div>
+        <h3 class="text-base font-extrabold text-itvec-navy">Tu sesión está por cerrarse</h3>
+        <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+          Por seguridad de tu cuenta, tras <strong>3 minutos de inactividad</strong> el portal cerrará tu sesión automáticamente en:
+        </p>
+      </div>
+      <div class="inline-flex items-center justify-center px-5 py-2 rounded-2xl bg-amber-50 border-2 border-amber-300">
+        <span id="idle-countdown-seconds" class="text-2xl font-black text-amber-800 tabular-nums">30 s</span>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2 pt-1">
+        <button
+          id="btn-idle-stay"
+          type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs sm:text-sm font-bold shadow-sm transition"
+        >
+          Seguir conectado
+        </button>
+        <button
+          id="btn-idle-logout"
+          type="button"
+          class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition"
+        >
+          Salir ahora
+        </button>
       </div>
     </div>
   </div>
@@ -1989,10 +2028,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261210073426"></script>
-  <script src="./js/normalizer.js?v=20261210073426"></script>
-  <script src="./js/dataService.js?v=20261210073426"></script>
-  <script src="./js/pdfGenerator.js?v=20261210073426"></script>
-  <script src="./js/app.js?v=20261210073426"></script>
+  <script src="./js/logoAsset.js?v=20261211113357"></script>
+  <script src="./js/normalizer.js?v=20261211113357"></script>
+  <script src="./js/dataService.js?v=20261211113357"></script>
+  <script src="./js/pdfGenerator.js?v=20261211113357"></script>
+  <script src="./js/app.js?v=20261211113357"></script>
 </body>
 </html>

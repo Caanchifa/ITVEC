@@ -32,6 +32,12 @@
     global.ITVEC.pdfGenerator;
 
   const state = {
+    isAuthenticated: false,
+    lastActivityAt: 0,
+    lastActivityPersistAt: 0,
+    idleIntervalId: null,
+    idleWarningOpen: false,
+    logoutInProgress: false,
     role: 'estudiante',
     selectedLoginProfile: 'estudiante',
     student: null,
@@ -110,6 +116,11 @@
     inputPassword: document.getElementById('input-password'),
     togglePassword: document.getElementById('toggle-password'),
     loginError: document.getElementById('login-error'),
+    loginInactivityBanner: document.getElementById('login-inactivity-banner'),
+    idleTimeoutModal: document.getElementById('idle-timeout-modal'),
+    idleCountdownSeconds: document.getElementById('idle-countdown-seconds'),
+    btnIdleStay: document.getElementById('btn-idle-stay'),
+    btnIdleLogout: document.getElementById('btn-idle-logout'),
     demoBox: document.getElementById('demo-credentials-box'),
     demoList: document.getElementById('demo-credentials-list'),
     btnResetDemoPasswords: document.getElementById('btn-reset-demo-passwords'),
@@ -359,14 +370,222 @@
     toastContainer: document.getElementById('toast-container'),
   };
 
+  const IDLE_STORAGE_KEY = 'itvec_last_activity_ts_v1';
+  const IDLE_TIMEOUT_MS = Number(global.ITVEC_IDLE_TIMEOUT_MS) || 3 * 60 * 1000;
+  const IDLE_WARNING_WINDOW_MS = Number(global.ITVEC_IDLE_WARNING_MS) || 30 * 1000;
+
+  function syncPasswordToggleBtn(btn, visible) {
+    const eyeOpen = btn.querySelector('.icon-eye-open');
+    const eyeOff = btn.querySelector('.icon-eye-off');
+    const label = btn.querySelector('.pwd-toggle-label');
+    eyeOpen?.classList.toggle('hidden', visible);
+    eyeOff?.classList.toggle('hidden', !visible);
+    if (label) label.textContent = visible ? 'Ocultar' : 'Ver';
+    btn.setAttribute('aria-pressed', String(visible));
+    btn.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    btn.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  }
+
+  function resetPasswordVisibility() {
+    document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+      const target = document.getElementById(btn.dataset.togglePassword);
+      if (target) target.type = 'password';
+      syncPasswordToggleBtn(btn, false);
+    });
+  }
+
+  function persistLastActivity(ts) {
+    try {
+      localStorage.setItem(IDLE_STORAGE_KEY, String(ts));
+    } catch {
+      // Ignora si localStorage está restringido
+    }
+  }
+
+  function clearPersistedActivity() {
+    try {
+      localStorage.removeItem(IDLE_STORAGE_KEY);
+    } catch {
+      // Ignora si localStorage está restringido
+    }
+  }
+
+  function isStoredIdleExpired() {
+    try {
+      const raw = localStorage.getItem(IDLE_STORAGE_KEY);
+      if (!raw) return false;
+      const savedTs = Number(raw);
+      return Number.isFinite(savedTs) && savedTs > 0 && Date.now() - savedTs >= IDLE_TIMEOUT_MS;
+    } catch {
+      return false;
+    }
+  }
+
+  function hideIdleWarningModal() {
+    state.idleWarningOpen = false;
+    el.idleTimeoutModal?.classList.add('hidden');
+  }
+
+  function recordUserActivity(isPassivePointer, eventTarget) {
+    if (!state.isAuthenticated) return;
+    // Cuando el aviso de los últimos 30 s está abierto, ignorar movimiento pasivo y clics sobre sus botones
+    if (state.idleWarningOpen) {
+      if (isPassivePointer) return;
+      if (eventTarget && typeof eventTarget.closest === 'function' && eventTarget.closest('#idle-timeout-modal')) {
+        return;
+      }
+    }
+    const now = Date.now();
+    state.lastActivityAt = now;
+    if (state.idleWarningOpen) {
+      hideIdleWarningModal();
+    }
+    if (now - state.lastActivityPersistAt >= 1000) {
+      state.lastActivityPersistAt = now;
+      persistLastActivity(now);
+    }
+  }
+
+  function checkIdleTimeout() {
+    if (!state.isAuthenticated || state.logoutInProgress) return;
+    const now = Date.now();
+    const elapsed = now - (state.lastActivityAt || now);
+    const remaining = IDLE_TIMEOUT_MS - elapsed;
+
+    if (remaining <= 0) {
+      performFullLogout({ reason: 'inactivity' });
+      return;
+    }
+
+    if (remaining <= IDLE_WARNING_WINDOW_MS) {
+      const secsLeft = Math.max(1, Math.ceil(remaining / 1000));
+      if (el.idleCountdownSeconds) {
+        el.idleCountdownSeconds.textContent = `${secsLeft} s`;
+      }
+      if (!state.idleWarningOpen) {
+        state.idleWarningOpen = true;
+        el.idleTimeoutModal?.classList.remove('hidden');
+      }
+    } else if (state.idleWarningOpen) {
+      hideIdleWarningModal();
+    }
+  }
+
+  function startIdleMonitor() {
+    state.isAuthenticated = true;
+    const now = Date.now();
+    state.lastActivityAt = now;
+    state.lastActivityPersistAt = now;
+    persistLastActivity(now);
+    hideIdleWarningModal();
+
+    if (state.idleIntervalId !== null) {
+      clearInterval(state.idleIntervalId);
+    }
+    state.idleIntervalId = setInterval(checkIdleTimeout, 1000);
+  }
+
+  function stopIdleMonitor() {
+    state.isAuthenticated = false;
+    if (state.idleIntervalId !== null) {
+      clearInterval(state.idleIntervalId);
+      state.idleIntervalId = null;
+    }
+    hideIdleWarningModal();
+    clearPersistedActivity();
+  }
+
+  async function performFullLogout(options = {}) {
+    if (state.logoutInProgress) return;
+    state.logoutInProgress = true;
+    stopIdleMonitor();
+    try {
+      await logoutStudent();
+    } catch {
+      // Continúa limpieza local incluso si la sesión ya expiró en servidor
+    }
+    try {
+      destroyCharts();
+      state.role = 'estudiante';
+      state.student = null;
+      state.authAccount = null;
+      state.isAdmin = false;
+      state.isTeacher = false;
+      state.adminOverviewActive = false;
+      state.adminTeachersActive = false;
+      state.adminTeacherDetailActive = false;
+      state.adminActivityActive = false;
+      state.adminAllGrades = null;
+      state.adminAllGradesLoading = null;
+      state.adminTeachersData = null;
+      state.adminActivityData = null;
+      state.adminStudentSemester = 'ALL';
+      state.adminTeacherSemester = 'ALL';
+      state.adminSearchQuery = '';
+      state.adminTeacherSearchQuery = '';
+      if (el.adminStudentSemester) el.adminStudentSemester.value = 'ALL';
+      if (el.adminTeacherSemester) el.adminTeacherSemester.value = 'ALL';
+      if (el.adminTeachersSemester) el.adminTeachersSemester.value = 'ALL';
+      if (el.adminStudentSearch) el.adminStudentSearch.value = '';
+      if (el.adminTeacherSearch) el.adminTeacherSearch.value = '';
+      state.studentsList = [];
+      state.allRecords = [];
+      state.filteredRecords = [];
+      state.studentRanking = { global: null, bySemester: {} };
+      state.teacher = null;
+      state.teacherEvaluations = [];
+      state.teacherBenchmarks = { global: null, byTipo: {} };
+      state.teacherCourseImpacts = [];
+      state.teacherRanking = { global: null, bySemester: {} };
+      state.mustChangePassword = false;
+      state.passwordChangeIsVoluntary = false;
+      state.recoveryEmail = null;
+      state.recoveryEmailChecked = false;
+      state.recoveryEmailBannerDismissed = false;
+      el.recoveryEmailBanner?.classList.add('hidden');
+      el.adminToolbar?.classList.add('hidden');
+      el.adminOverviewSection?.classList.add('hidden');
+      el.adminTeachersSection?.classList.add('hidden');
+      el.adminActivitySection?.classList.add('hidden');
+      el.teacherDashboardView?.classList.add('hidden');
+      el.studentIndividualView?.classList.remove('hidden');
+      el.btnDownloadHistoryPdf?.classList.remove('hidden');
+      el.pwdChangeForm?.reset();
+      el.loginForm?.reset();
+      resetPasswordVisibility();
+      renderDemoCredentials();
+      showLoginView();
+
+      if (options.reason === 'inactivity') {
+        const msg =
+          'Por tu seguridad, tu sesión se cerró automáticamente tras 3 minutos de inactividad. Ingresa nuevamente para continuar.';
+        if (el.loginInactivityBanner) {
+          el.loginInactivityBanner.textContent = msg;
+          el.loginInactivityBanner.classList.remove('hidden');
+        }
+        showToast('Sesión cerrada automáticamente por 3 minutos de inactividad.', 'info');
+      } else {
+        el.loginInactivityBanner?.classList.add('hidden');
+        showToast(options.message || 'Sesión cerrada de forma segura.', 'info');
+      }
+    } finally {
+      state.logoutInProgress = false;
+    }
+  }
+
   async function init() {
     renderDemoCredentials();
     bindEvents();
 
     const existing = await restoreSession();
     if (existing) {
-      handleAuthenticatedBundle(existing, false);
+      if (isStoredIdleExpired()) {
+        await performFullLogout({ reason: 'inactivity' });
+      } else {
+        handleAuthenticatedBundle(existing, false);
+      }
     } else {
+      clearPersistedActivity();
       showLoginView();
     }
   }
@@ -492,9 +711,17 @@
     setLoginProfile('estudiante');
 
     // Login
+    el.inputCedula?.addEventListener('input', () => {
+      el.loginInactivityBanner?.classList.add('hidden');
+    });
+    el.inputPassword?.addEventListener('input', () => {
+      el.loginInactivityBanner?.classList.add('hidden');
+    });
+
     el.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideLoginError();
+      el.loginInactivityBanner?.classList.add('hidden');
       try {
         const bundle = await loginStudent(el.inputCedula.value, el.inputPassword.value);
         resetPasswordVisibility();
@@ -512,25 +739,46 @@
       }
     });
 
-    const syncPasswordToggleBtn = (btn, visible) => {
-      const eyeOpen = btn.querySelector('.icon-eye-open');
-      const eyeOff = btn.querySelector('.icon-eye-off');
-      const label = btn.querySelector('.pwd-toggle-label');
-      eyeOpen?.classList.toggle('hidden', visible);
-      eyeOff?.classList.toggle('hidden', !visible);
-      if (label) label.textContent = visible ? 'Ocultar' : 'Ver';
-      btn.setAttribute('aria-pressed', String(visible));
-      btn.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
-      btn.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
-    };
+    // Monitor global de actividad para cierre automático tras 3 minutos de inactividad
+    ['pointerdown', 'keydown', 'touchstart', 'scroll', 'wheel', 'click', 'input'].forEach((evt) => {
+      document.addEventListener(evt, (e) => recordUserActivity(false, e.target), { passive: true, capture: true });
+    });
+    document.addEventListener('mousemove', (e) => recordUserActivity(true, e.target), { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.isAuthenticated) {
+        checkIdleTimeout();
+      }
+    });
+    global.addEventListener('focus', () => {
+      if (state.isAuthenticated) {
+        checkIdleTimeout();
+      }
+    });
+    global.addEventListener('storage', (ev) => {
+      if (ev.key !== IDLE_STORAGE_KEY || !state.isAuthenticated) return;
+      if (!ev.newValue) {
+        performFullLogout({ reason: 'inactivity' });
+        return;
+      }
+      const remoteTs = Number(ev.newValue);
+      if (Number.isFinite(remoteTs) && remoteTs > state.lastActivityAt) {
+        state.lastActivityAt = remoteTs;
+        if (state.idleWarningOpen && IDLE_TIMEOUT_MS - (Date.now() - remoteTs) > IDLE_WARNING_WINDOW_MS) {
+          hideIdleWarningModal();
+        }
+      }
+    });
 
-    const resetPasswordVisibility = () => {
-      document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
-        const target = document.getElementById(btn.dataset.togglePassword);
-        if (target) target.type = 'password';
-        syncPasswordToggleBtn(btn, false);
-      });
-    };
+    el.btnIdleStay?.addEventListener('click', () => {
+      hideIdleWarningModal();
+      recordUserActivity(false);
+      persistLastActivity(state.lastActivityAt);
+      showToast('Sesión renovada por 3 minutos más.', 'success');
+    });
+
+    el.btnIdleLogout?.addEventListener('click', () => {
+      performFullLogout({ message: 'Sesión cerrada de forma segura.' });
+    });
 
     document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1078,22 +1326,7 @@
     });
 
     el.btnLogoutFromPwd?.addEventListener('click', async () => {
-      await logoutStudent();
-      destroyCharts();
-      state.student = null;
-      state.authAccount = null;
-      state.isAdmin = false;
-      state.mustChangePassword = false;
-      state.passwordChangeIsVoluntary = false;
-      state.recoveryEmail = null;
-      state.recoveryEmailChecked = false;
-      state.recoveryEmailBannerDismissed = false;
-      el.recoveryEmailBanner?.classList.add('hidden');
-      el.pwdChangeForm.reset();
-      el.loginForm.reset();
-      resetPasswordVisibility();
-      showLoginView();
-      showToast('Sesión cerrada.', 'info');
+      await performFullLogout({ message: 'Sesión cerrada.' });
     });
 
     el.btnOpenChangePassword.addEventListener('click', () => {
@@ -1104,57 +1337,7 @@
 
     // Cerrar sesión
     el.btnLogout.addEventListener('click', async () => {
-      await logoutStudent();
-      destroyCharts();
-      state.role = 'estudiante';
-      state.student = null;
-      state.authAccount = null;
-      state.isAdmin = false;
-      state.isTeacher = false;
-      state.adminOverviewActive = false;
-      state.adminTeachersActive = false;
-      state.adminTeacherDetailActive = false;
-      state.adminActivityActive = false;
-      state.adminAllGrades = null;
-      state.adminAllGradesLoading = null;
-      state.adminTeachersData = null;
-      state.adminActivityData = null;
-      state.adminStudentSemester = 'ALL';
-      state.adminTeacherSemester = 'ALL';
-      state.adminSearchQuery = '';
-      state.adminTeacherSearchQuery = '';
-      if (el.adminStudentSemester) el.adminStudentSemester.value = 'ALL';
-      if (el.adminTeacherSemester) el.adminTeacherSemester.value = 'ALL';
-      if (el.adminTeachersSemester) el.adminTeachersSemester.value = 'ALL';
-      if (el.adminStudentSearch) el.adminStudentSearch.value = '';
-      if (el.adminTeacherSearch) el.adminTeacherSearch.value = '';
-      state.studentsList = [];
-      state.allRecords = [];
-      state.filteredRecords = [];
-      state.studentRanking = { global: null, bySemester: {} };
-      state.teacher = null;
-      state.teacherEvaluations = [];
-      state.teacherBenchmarks = { global: null, byTipo: {} };
-      state.teacherCourseImpacts = [];
-      state.teacherRanking = { global: null, bySemester: {} };
-      state.mustChangePassword = false;
-      state.passwordChangeIsVoluntary = false;
-      state.recoveryEmail = null;
-      state.recoveryEmailChecked = false;
-      state.recoveryEmailBannerDismissed = false;
-      el.recoveryEmailBanner?.classList.add('hidden');
-      el.adminToolbar.classList.add('hidden');
-      el.adminOverviewSection?.classList.add('hidden');
-      el.adminTeachersSection?.classList.add('hidden');
-      el.adminActivitySection?.classList.add('hidden');
-      el.teacherDashboardView?.classList.add('hidden');
-      el.studentIndividualView?.classList.remove('hidden');
-      el.btnDownloadHistoryPdf?.classList.remove('hidden');
-      el.loginForm.reset();
-      resetPasswordVisibility();
-      renderDemoCredentials();
-      showLoginView();
-      showToast('Sesión cerrada de forma segura.', 'info');
+      await performFullLogout({ message: 'Sesión cerrada de forma segura.' });
     });
 
     // Filtros reactivos (RF-04)
@@ -1342,6 +1525,7 @@
       nombreCompleto: bundle.teacher?.nombreCompleto || bundle.student?.nombreCompleto || '',
     };
     state.mustChangePassword = Boolean(bundle.mustChangePassword);
+    startIdleMonitor();
 
     if (state.mustChangePassword) {
       state.passwordChangeIsVoluntary = false;
