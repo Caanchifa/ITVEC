@@ -7,10 +7,14 @@
   const {
     APP_CONFIG,
     changeStudentPassword,
+    clearPrivateMediaCache,
     fetchAdminActivityBundle,
     fetchAllGradesForAdmin,
     fetchAllTeachersDataForAdmin,
     fetchCohortSubjectAverages,
+    fetchPrivateMedia,
+    fetchPrivatePhoto,
+    fetchPrivateSignatures,
     fetchRecoveryEmail,
     fetchStudentBundle,
     fetchTeacherBundle,
@@ -495,10 +499,40 @@
     clearPersistedActivity();
   }
 
+  async function loadPrintSignatures() {
+    try {
+      const sigs = await fetchPrivateSignatures();
+      const dirImg = document.getElementById('print-sig-director');
+      const coordImg = document.getElementById('print-sig-coord');
+      if (dirImg && sigs?.director?.dataUrl) {
+        dirImg.src = sigs.director.dataUrl;
+        dirImg.classList.remove('hidden');
+      }
+      if (coordImg && sigs?.coord?.dataUrl) {
+        coordImg.src = sigs.coord.dataUrl;
+        coordImg.classList.remove('hidden');
+      }
+    } catch {
+      // Ignora si no hay firmas cargadas
+    }
+  }
+
+  function clearPrintSignatures() {
+    ['print-sig-director', 'print-sig-coord'].forEach((id) => {
+      const img = document.getElementById(id);
+      if (img) {
+        img.removeAttribute('src');
+        img.classList.add('hidden');
+      }
+    });
+  }
+
   async function performFullLogout(options = {}) {
     if (state.logoutInProgress) return;
     state.logoutInProgress = true;
     stopIdleMonitor();
+    clearPrintSignatures();
+    clearPrivateMediaCache();
     try {
       await logoutStudent();
     } catch {
@@ -871,10 +905,9 @@
       try {
         const res = await requestPasswordRecoveryCode(cedula);
         if (el.otpSentBanner) {
-          el.otpSentBanner.innerHTML =
-            `Enviamos un código de <strong>6 dígitos</strong> a <strong>${escapeHtml(
-              res.maskedEmail || 'tu correo registrado'
-            )}</strong> (válido por ${res.expiresInMinutes || 10} min). Revisa también tu carpeta de spam.`;
+          el.otpSentBanner.textContent =
+            res.message ||
+            `Si tu cuenta tiene un correo de recuperación registrado, enviamos un código de 6 dígitos (válido por ${res.expiresInMinutes || 10} min). Revisa también tu carpeta de spam o usa el respaldo por WhatsApp abajo.`;
         }
         el.otpStep1?.classList.add('hidden');
         el.otpStep2?.classList.remove('hidden');
@@ -1086,25 +1119,56 @@
         logPortalActivity('cambio_clave', wasVoluntary ? 'Cambio voluntario' : 'Primer ingreso');
         el.pwdChangeForm.reset();
         renderDemoCredentials();
-        if (state.isTeacher && state.teacher) {
-          enterTeacherDashboard(
-            {
-              teacher: state.teacher,
-              evaluations: state.teacherEvaluations,
-              benchmarks: state.teacherBenchmarks,
-              questionBenchmarks: state.teacherQuestionBenchmarks,
-              courseImpacts: state.teacherCourseImpacts,
-              comments: state.teacherComments,
-              ranking: state.teacherRanking,
-            },
-            false
-          );
+        if (state.isTeacher) {
+          let teacherPayload = state.teacher
+            ? {
+                teacher: state.teacher,
+                evaluations: state.teacherEvaluations,
+                benchmarks: state.teacherBenchmarks,
+                questionBenchmarks: state.teacherQuestionBenchmarks,
+                courseImpacts: state.teacherCourseImpacts,
+                comments: state.teacherComments,
+                ranking: state.teacherRanking,
+              }
+            : null;
+          if (!teacherPayload) {
+            teacherPayload = await fetchTeacherBundle(account.cedula);
+            state.teacher = teacherPayload.teacher;
+            state.teacherEvaluations = teacherPayload.evaluations || [];
+            state.teacherBenchmarks = teacherPayload.benchmarks || { global: null, byTipo: {} };
+            state.teacherQuestionBenchmarks = teacherPayload.questionBenchmarks || {};
+            state.teacherCourseImpacts = teacherPayload.courseImpacts || [];
+            state.teacherComments = teacherPayload.comments || [];
+            state.teacherRanking = teacherPayload.ranking || { global: null, bySemester: {} };
+            if (teacherPayload.teacher?.nombreCompleto) {
+              state.authAccount = {
+                cedula: teacherPayload.teacher.codigoAcceso,
+                nombreCompleto: teacherPayload.teacher.nombreCompleto,
+              };
+            }
+          }
+          enterTeacherDashboard(teacherPayload, false);
         } else {
-          enterDashboard({
-            student: state.student,
-            records: state.allRecords,
-            ranking: state.studentRanking,
-          });
+          let studentPayload = state.student
+            ? {
+                student: state.student,
+                records: state.allRecords,
+                ranking: state.studentRanking,
+              }
+            : null;
+          if (!studentPayload) {
+            studentPayload = await fetchStudentBundle(account.cedula);
+            state.student = studentPayload.student;
+            state.allRecords = studentPayload.records || [];
+            state.studentRanking = studentPayload.ranking || { global: null, bySemester: {} };
+            if (studentPayload.student?.nombreCompleto) {
+              state.authAccount = {
+                cedula: studentPayload.student.cedula,
+                nombreCompleto: studentPayload.student.nombreCompleto,
+              };
+            }
+          }
+          enterDashboard(studentPayload);
         }
         showToast(
           wasVoluntary
@@ -2244,13 +2308,13 @@
       const evLabel = ACTIVITY_EVENT_META[e.evento]?.label || e.evento;
       lines.push(
         [
-          `"${formatActivityDateTime(e.createdAt)}"`,
-          e.usuario,
-          `"${String(e.nombre || '').replace(/"/g, '""')}"`,
-          e.rol,
-          `"${evLabel}"`,
-          `"${String(e.detalle || '').replace(/"/g, '""')}"`,
-          e.dispositivo,
+          sanitizeCsvCell(formatActivityDateTime(e.createdAt)),
+          sanitizeCsvCell(e.usuario),
+          sanitizeCsvCell(e.nombre),
+          sanitizeCsvCell(e.rol),
+          sanitizeCsvCell(evLabel),
+          sanitizeCsvCell(e.detalle),
+          sanitizeCsvCell(e.dispositivo),
         ].join(';')
       );
     });
@@ -2412,15 +2476,14 @@
                 .slice(0, 2)
                 .map((w) => w[0].toUpperCase())
                 .join('');
-              const photoUrl = `./assets/fotos/${encodeURIComponent(item.teacher.codigoAcceso)}.jpg`;
               return `
             <tr class="hover:bg-slate-50 transition-colors">
               <td class="px-4 py-3 text-center font-bold text-itvec-navy">#${idx + 1}</td>
               <td class="px-4 py-3">
                 <div class="flex items-center gap-3">
                   <div class="relative w-9 h-9 rounded-xl bg-itvec-navy text-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-sm">
-                    <img src="${photoUrl}" alt="" class="w-full h-full object-cover object-top" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
-                    <span class="hidden text-xs font-extrabold">${escapeHtml(tInit)}</span>
+                    <img data-teacher-photo-code="${escapeHtml(item.teacher.codigoAcceso)}" alt="" class="hidden w-full h-full object-cover object-top" />
+                    <span class="text-xs font-extrabold">${escapeHtml(tInit)}</span>
                   </div>
                   <div>
                     <span class="font-bold text-slate-900 block">${escapeHtml(item.teacher.nombreCompleto)}</span>
@@ -2448,6 +2511,25 @@
             })
             .join('')
         : '<tr><td colspan="7" class="px-4 py-8 text-center text-xs text-slate-500">No hay evaluaciones docentes para este semestre.</td></tr>';
+
+    if (rows.length > 0 && el.atTeachersTbody) {
+      const photoKeys = rows.map((item) => `foto:${item.teacher.codigoAcceso}`);
+      fetchPrivateMedia(photoKeys)
+        .then((mediaMap) => {
+          el.atTeachersTbody.querySelectorAll('img[data-teacher-photo-code]').forEach((imgEl) => {
+            const code = imgEl.getAttribute('data-teacher-photo-code');
+            const entry = mediaMap[`foto:${code}`];
+            if (entry && entry.dataUrl) {
+              imgEl.onload = () => {
+                imgEl.classList.remove('hidden');
+                imgEl.nextElementSibling?.classList.add('hidden');
+              };
+              imgEl.src = entry.dataUrl;
+            }
+          });
+        })
+        .catch(() => {});
+    }
 
     el.atTeachersTbody.querySelectorAll('.at-open-btn').forEach((btn) => {
       btn.addEventListener('click', () => openAdminTeacherDetail(btn.dataset.teacherCode));
@@ -2595,14 +2677,14 @@
       lines.push(
         [
           idx + 1,
-          r.teacher.codigoAcceso,
+          sanitizeCsvCell(r.teacher.codigoAcceso),
           r.teacher.esCodigoTemporal ? 'Sí' : 'No',
-          `"${r.teacher.nombreCompleto.replace(/"/g, '""')}"`,
-          `"${r.courses.join(', ').replace(/"/g, '""')}"`,
+          sanitizeCsvCell(r.teacher.nombreCompleto),
+          sanitizeCsvCell(r.courses.join(', ')),
           r.avg.toFixed(2).replace('.', ','),
-          classifyGrade(r.avg).label,
-          r.bestDim ? `"${r.bestDim.tipo} (${r.bestDim.avg.toFixed(2)})"` : '',
-          r.lowDim ? `"${r.lowDim.tipo} (${r.lowDim.avg.toFixed(2)})"` : '',
+          sanitizeCsvCell(classifyGrade(r.avg).label),
+          r.bestDim ? sanitizeCsvCell(`${r.bestDim.tipo} (${r.bestDim.avg.toFixed(2)})`) : '',
+          r.lowDim ? sanitizeCsvCell(`${r.lowDim.tipo} (${r.lowDim.avg.toFixed(2)})`) : '',
         ].join(';')
       );
     });
@@ -2659,8 +2741,12 @@
       el.teacherAvatar.classList.remove('hidden');
     }
     if (el.teacherPhoto) {
+      const requestedCode = String(t.codigoAcceso);
+      el.teacherPhoto.dataset.expectedCode = requestedCode;
       el.teacherPhoto.classList.add('hidden');
+      el.teacherPhoto.removeAttribute('src');
       el.teacherPhoto.onload = () => {
+        if (el.teacherPhoto.dataset.expectedCode !== requestedCode) return;
         el.teacherPhoto.classList.remove('hidden');
         el.teacherAvatar?.classList.add('hidden');
       };
@@ -2669,7 +2755,10 @@
         el.teacherAvatar?.classList.remove('hidden');
       };
       el.teacherPhoto.alt = `Fotografía de ${t.nombreCompleto}`;
-      el.teacherPhoto.src = `./assets/fotos/${encodeURIComponent(t.codigoAcceso)}.jpg`;
+      fetchPrivatePhoto(requestedCode).then((dataUrl) => {
+        if (!dataUrl || el.teacherPhoto.dataset.expectedCode !== requestedCode) return;
+        el.teacherPhoto.src = dataUrl;
+      });
     }
     if (el.teacherName) el.teacherName.textContent = t.nombreCompleto;
     if (el.teacherTitle) el.teacherTitle.textContent = t.titulo || 'Docente ITVEC';
@@ -2696,6 +2785,7 @@
       }
     }
     renderTeacherView();
+    loadPrintSignatures();
     showDashboardOnly();
     ensureRecoveryEmailBanner();
   }
@@ -4049,15 +4139,15 @@
         lines.push(
           [
             idx + 1,
-            r.cedula,
-            `"${r.nombre.replace(/"/g, '""')}"`,
-            `${r.semestreNum}° Semestre`,
-            r.periodo,
-            `"${r.materia.replace(/"/g, '""')}"`,
+            sanitizeCsvCell(r.cedula),
+            sanitizeCsvCell(r.nombre),
+            sanitizeCsvCell(`${r.semestreNum}° Semestre`),
+            sanitizeCsvCell(r.periodo),
+            sanitizeCsvCell(r.materia),
             r.calificacion.toFixed(2).replace('.', ','),
-            tier,
+            sanitizeCsvCell(tier),
             r.asistencia !== null ? `${r.asistencia.toFixed(1).replace('.', ',')}%` : '',
-            r.estado,
+            sanitizeCsvCell(r.estado),
             r.habilito ? 'Sí' : 'No',
           ].join(';')
         );
@@ -4104,15 +4194,15 @@
         [
           s.rankGrade ?? '',
           s.rankAtt ?? '',
-          s.cedula,
-          `"${s.nombre.replace(/"/g, '""')}"`,
+          sanitizeCsvCell(s.cedula),
+          sanitizeCsvCell(s.nombre),
           s.avgGrade.toFixed(2).replace('.', ','),
-          tier,
+          sanitizeCsvCell(tier),
           s.avgAtt !== null ? `${s.avgAtt.toFixed(1).replace('.', ',')}%` : '',
           s.aprobadas,
           s.cursadas,
           s.habilito ? 'Sí' : 'No',
-          `"${s.alertReasons.join(', ')}"`,
+          sanitizeCsvCell(s.alertReasons.join(', ')),
         ].join(';')
       );
     }
@@ -4269,6 +4359,7 @@
     }
 
     showDashboardOnly();
+    loadPrintSignatures();
     ensureRecoveryEmailBanner();
   }
 
@@ -4306,13 +4397,13 @@
     el.filterSemester.innerHTML =
       '<option value="ALL">Todos los semestres</option>' +
       semesters
-        .map((s) => `<option value="${s.num}">${s.label} (${s.periodo})</option>`)
+        .map((s) => `<option value="${escapeHtml(s.num)}">${escapeHtml(s.label)} (${escapeHtml(s.periodo)})</option>`)
         .join('');
 
     el.filterPeriod.innerHTML =
       '<option value="ALL">Todos los periodos</option>' +
       periods
-        .map((p) => `<option value="${p.periodo}">${p.periodo} — ${p.label}</option>`)
+        .map((p) => `<option value="${escapeHtml(p.periodo)}">${escapeHtml(p.periodo)} — ${escapeHtml(p.label)}</option>`)
         .join('');
 
     el.filterStatus.value = 'ALL';
@@ -4331,9 +4422,14 @@
       .join('');
 
     el.studentAvatar.textContent = initials || 'IT';
+    el.studentAvatar.classList.remove('hidden');
     if (el.studentPhoto) {
-      const photoUrl = `./assets/fotos/${student.cedula}.jpg`;
+      const requestedCedula = String(student.cedula);
+      el.studentPhoto.dataset.expectedCedula = requestedCedula;
+      el.studentPhoto.classList.add('hidden');
+      el.studentPhoto.removeAttribute('src');
       el.studentPhoto.onload = () => {
+        if (el.studentPhoto.dataset.expectedCedula !== requestedCedula) return;
         el.studentPhoto.classList.remove('hidden');
         el.studentAvatar.classList.add('hidden');
       };
@@ -4342,7 +4438,10 @@
         el.studentAvatar.classList.remove('hidden');
       };
       el.studentPhoto.alt = `Fotografía de ${student.nombreCompleto}`;
-      el.studentPhoto.src = photoUrl;
+      fetchPrivatePhoto(requestedCedula).then((dataUrl) => {
+        if (!dataUrl || el.studentPhoto.dataset.expectedCedula !== requestedCedula) return;
+        el.studentPhoto.src = dataUrl;
+      });
     }
     el.studentName.textContent = student.nombreCompleto;
     el.studentCedula.textContent = formatCedula(student.cedula);
@@ -4358,7 +4457,7 @@
       globalKpis.estadoAcademico === 'En Seguimiento' ? 'bg-amber-400' : 'bg-emerald-400';
 
     el.studentStatusBadge.className = `inline-flex items-center gap-1.5 mt-1 px-3 py-1 rounded-full text-xs font-bold border ${badgeColors}`;
-    el.studentStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>Activo · ${globalKpis.estadoAcademico}</span>`;
+    el.studentStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>Activo · ${escapeHtml(globalKpis.estadoAcademico)}</span>`;
   }
 
   /**
@@ -5519,6 +5618,18 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  /**
+   * Neutraliza inyección de fórmulas en Excel/Sheets (OWASP CSV Injection)
+   * anteponiendo apóstrofo cuando una celda inicia por =, +, -, @, TAB o CR.
+   */
+  function sanitizeCsvCell(value) {
+    let str = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(str.trimStart())) {
+      str = `'${str}`;
+    }
+    return `"${str.replace(/"/g, '""')}"`;
   }
 
   function showLoginError(message) {

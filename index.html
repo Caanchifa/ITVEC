@@ -6,6 +6,20 @@
   <title>Portal Académico — ITVEC | Dashboard de Rendimiento Estudiantil</title>
   <meta name="description" content="Portal Académico del Instituto Teológico VEC: consulta privada de calificaciones, asistencia, avance de pensum y descarga de boletines oficiales en PDF." />
   <meta name="theme-color" content="#1E3A8A" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://fykmybnkfaamecglrffn.supabase.co wss://fykmybnkfaamecglrffn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self';"
+  />
+  <script>
+    if (window.top !== window.self) {
+      try {
+        window.top.location = window.self.location;
+      } catch (e) {
+        document.documentElement.innerHTML = '';
+      }
+    }
+  </script>
 
   <!-- Favicon y Vista Previa Open Graph para WhatsApp / Redes (F) -->
   <link rel="icon" type="image/png" href="./assets/favicon.png" />
@@ -46,18 +60,34 @@
     };
   </script>
 
-  <!-- Chart.js (RF-05) -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Chart.js (RF-05) — versión fijada + integridad criptográfica SRI -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"
+    integrity="sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF"
+    crossorigin="anonymous"
+  ></script>
 
-  <!-- jsPDF + AutoTable para boletines oficiales (RF-07, RNF-03) -->
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <!-- jsPDF + AutoTable para boletines oficiales (RF-07, RNF-03) — SRI -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"
+    integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"
+    crossorigin="anonymous"
+  ></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"
+    integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3"
+    crossorigin="anonymous"
+  ></script>
 
-  <!-- Supabase JS v2 (Producción: Auth + PostgreSQL + RLS) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Supabase JS v2.49.4 (Producción: Auth + PostgreSQL + RLS) — versión fijada + SRI -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"
+    integrity="sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT"
+    crossorigin="anonymous"
+  ></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261211113357" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261211184042" />
 </head>
 <body class="min-h-screen antialiased">
 
@@ -2005,14 +2035,14 @@
       <div class="print-only pt-8 mt-6">
         <div class="grid grid-cols-2 gap-12 max-w-2xl mx-auto mb-6">
           <div class="text-center">
-            <img src="./assets/firma-director.png" alt="Firma Director ITVEC" class="h-9 w-auto mx-auto mb-1 object-contain" />
+            <img id="print-sig-director" src="" alt="Firma Director ITVEC" class="hidden h-9 w-auto mx-auto mb-1 object-contain" />
             <div class="border-t border-[#1E3A8A] pt-1.5">
               <p class="text-xs font-bold text-slate-900">Camilo A. Chinchilla F.</p>
               <p class="text-[10px] font-bold tracking-wider text-[#1E3A8A]">DIRECTOR ITVEC</p>
             </div>
           </div>
           <div class="text-center">
-            <img src="./assets/firma-coord.png" alt="Firma Coordinación Académica ITVEC" class="h-9 w-auto mx-auto mb-1 object-contain" />
+            <img id="print-sig-coord" src="" alt="Firma Coordinación Académica ITVEC" class="hidden h-9 w-auto mx-auto mb-1 object-contain" />
             <div class="border-t border-[#1E3A8A] pt-1.5">
               <p class="text-xs font-bold text-slate-900">Camila Yepes H.</p>
               <p class="text-[10px] font-bold tracking-wider text-[#1E3A8A]">COORDINACIÓN ACADÉMICA ITVEC</p>
@@ -2028,10 +2058,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261211113357"></script>
-  <script src="./js/normalizer.js?v=20261211113357"></script>
-  <script src="./js/dataService.js?v=20261211113357"></script>
-  <script src="./js/pdfGenerator.js?v=20261211113357"></script>
-  <script src="./js/app.js?v=20261211113357"></script>
+  <script src="./js/logoAsset.js?v=20261211184042"></script>
+  <script src="./js/normalizer.js?v=20261211184042"></script>
+  <script src="./js/dataService.js?v=20261211184042"></script>
+  <script src="./js/pdfGenerator.js?v=20261211184042"></script>
+  <script src="./js/app.js?v=20261211184042"></script>
 </body>
 </html>

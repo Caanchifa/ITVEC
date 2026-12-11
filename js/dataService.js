@@ -47,6 +47,108 @@
   ];
 
   let supabaseClient = null;
+  const privateMediaCache = new Map();
+
+  function clearPrivateMediaCache() {
+    privateMediaCache.clear();
+  }
+
+  /**
+   * Obtiene recursos multimedia privados (fotos de perfil y firmas oficiales)
+   * exclusivamente tras autenticación mediante la RPC `get_medios_privados`.
+   */
+  async function fetchPrivateMedia(keys) {
+    const cleanKeys = [...new Set((keys || []).map((k) => String(k || '').trim()).filter(Boolean))];
+    const result = {};
+    if (cleanKeys.length === 0) return result;
+
+    const missing = [];
+    for (const k of cleanKeys) {
+      if (privateMediaCache.has(k)) {
+        const cached = privateMediaCache.get(k);
+        if (cached) result[k] = cached;
+      } else {
+        missing.push(k);
+      }
+    }
+
+    if (missing.length === 0) return result;
+
+    if (APP_CONFIG.MODE === 'supabase') {
+      try {
+        const client = getSupabaseClient();
+        const { data, error } = await client.rpc('get_medios_privados', { p_claves: missing });
+        if (!error && Array.isArray(data)) {
+          const foundSet = new Set();
+          for (const row of data) {
+            const entry = {
+              clave: row.clave,
+              mimeType: row.mime_type,
+              width: row.width ? Number(row.width) : null,
+              height: row.height ? Number(row.height) : null,
+              dataUrl: row.data_url,
+            };
+            privateMediaCache.set(row.clave, entry);
+            result[row.clave] = entry;
+            foundSet.add(row.clave);
+          }
+          for (const k of missing) {
+            if (!foundSet.has(k)) {
+              privateMediaCache.set(k, null);
+            }
+          }
+        }
+      } catch {
+        // Si falla red o sesión expirada, no romper la vista (muestra iniciales)
+      }
+      return result;
+    }
+
+    // Modo local / demo: fallback a archivos locales de trabajo
+    for (const k of missing) {
+      if (k.startsWith('foto:')) {
+        const code = k.slice(5);
+        const entry = { clave: k, mimeType: 'image/jpeg', width: null, height: null, dataUrl: `./assets/fotos/${encodeURIComponent(code)}.jpg` };
+        privateMediaCache.set(k, entry);
+        result[k] = entry;
+      } else if (k === 'firma-director' || k === 'firma-coord') {
+        const entry = { clave: k, mimeType: 'image/png', width: null, height: null, dataUrl: `./assets/${k}.png` };
+        privateMediaCache.set(k, entry);
+        result[k] = entry;
+      }
+    }
+    return result;
+  }
+
+  async function fetchPrivatePhoto(cedula) {
+    const clean = String(cedula || '').trim();
+    if (!clean) return null;
+    const key = `foto:${clean}`;
+    const map = await fetchPrivateMedia([key]);
+    return map[key]?.dataUrl || null;
+  }
+
+  async function fetchPrivateSignatures() {
+    const map = await fetchPrivateMedia(['firma-director', 'firma-coord']);
+    const dir = map['firma-director'];
+    const coord = map['firma-coord'];
+    return {
+      director: {
+        name: 'Camilo A. Chinchilla F.',
+        title: 'DIRECTOR ITVEC',
+        dataUrl: dir?.dataUrl || null,
+        width: dir?.width || 936,
+        height: dir?.height || 116,
+      },
+      coord: {
+        name: 'Camila Yepes H.',
+        title: 'COORDINACIÓN ACADÉMICA ITVEC',
+        dataUrl: coord?.dataUrl || null,
+        width: coord?.width || 816,
+        height: coord?.height || 144,
+      },
+    };
+  }
 
   function getSupabaseClient() {
     if (supabaseClient) return supabaseClient;
@@ -581,7 +683,12 @@
     const appRole = user?.app_metadata?.role || '';
     const isAdmin = appRole === 'admin';
     const isTeacher = appRole === 'profesor';
-    const mustChangePassword = Boolean(user?.user_metadata?.must_change_password);
+    const appMustChange = user?.app_metadata?.must_change_password;
+    const mustChangePassword = isAdmin
+      ? false
+      : typeof appMustChange === 'boolean'
+        ? appMustChange
+        : Boolean(user?.user_metadata?.must_change_password);
 
     if (isAdmin) {
       const studentsList = await fetchAllStudentsForAdmin();
@@ -599,7 +706,33 @@
           cedula,
           nombreCompleto: user?.user_metadata?.nombre_completo || 'Administrador ITVEC',
         },
-        mustChangePassword,
+        mustChangePassword: false,
+      };
+    }
+
+    // Si debe cambiar su contraseña inicial, no consultar tablas académicas bloqueadas por RLS aún
+    if (mustChangePassword) {
+      return {
+        role: isTeacher ? 'profesor' : 'estudiante',
+        isAdmin: false,
+        isTeacher,
+        student: null,
+        records: [],
+        studentsList: [],
+        teacher: null,
+        evaluations: [],
+        benchmarks: { global: null, byTipo: {} },
+        questionBenchmarks: {},
+        courseImpacts: [],
+        comments: [],
+        ranking: { global: null, bySemester: {} },
+        authAccount: {
+          cedula,
+          nombreCompleto:
+            user?.user_metadata?.nombre_completo ||
+            (isTeacher ? 'Docente ITVEC' : 'Estudiante ITVEC'),
+        },
+        mustChangePassword: true,
       };
     }
 
@@ -718,6 +851,11 @@
       if (error) {
         throw new Error(error.message || 'No fue posible actualizar tu contraseña en Supabase.');
       }
+      const { error: finErr } = await client.rpc('finalizar_cambio_clave');
+      if (finErr) {
+        throw new Error(finErr.message || 'No fue posible confirmar el cambio de contraseña en el servidor.');
+      }
+      await client.auth.refreshSession();
       return true;
     }
 
@@ -770,6 +908,7 @@
    * Cierra sesión de forma segura.
    */
   async function logoutStudent() {
+    clearPrivateMediaCache();
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
@@ -929,28 +1068,16 @@
 
     if (APP_CONFIG.MODE === 'supabase') {
       const client = getSupabaseClient();
-      const { data: userData, error: userErr } = await client.auth.getUser();
-      const uid = userData?.user?.id;
-      if (userErr || !uid) {
-        throw new Error('Tu sesión expiró. Vuelve a iniciar sesión para guardar tu correo.');
-      }
-      const { error } = await client.from('correos_recuperacion').upsert(
-        {
-          auth_user_id: uid,
-          cedula: cleanCedula,
-          rol: cleanRole,
-          correo: cleanEmail,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'auth_user_id' }
-      );
+      const { data: savedEmail, error } = await client.rpc('guardar_correo_recuperacion', {
+        p_correo: cleanEmail,
+      });
       if (error) {
         console.warn('[ITVEC Save Recovery Email]', error.message);
         throw new Error(
-          'No fue posible guardar tu correo de recuperación. Verifica que el módulo de recuperación esté activo en Supabase.'
+          'No fue posible guardar tu correo de recuperación. Verifica tu sesión e inténtalo de nuevo.'
         );
       }
-      return cleanEmail;
+      return savedEmail || cleanEmail;
     }
 
     const map = loadLocalRecoveryEmails();
@@ -1207,6 +1334,10 @@
     fetchCohortSubjectAverages,
     fetchTeacherBundle,
     fetchAllTeachersDataForAdmin,
+    fetchPrivateMedia,
+    fetchPrivatePhoto,
+    fetchPrivateSignatures,
+    clearPrivateMediaCache,
     logPortalActivity,
     fetchAdminActivityBundle,
     fetchRecoveryEmail,

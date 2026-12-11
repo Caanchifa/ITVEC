@@ -104,21 +104,28 @@
   }
 
   /**
-   * Carga bajo demanda únicamente la fotografía del estudiante actual (`assets/fotos/<cedula>.jpg`)
-   * y la convierte a Data URL para incrustarla en el PDF sin exponer fotos de terceros.
+   * Carga bajo demanda únicamente la fotografía privada del usuario actual
+   * desde la RPC protegida de Supabase (nunca expuesta públicamente).
    */
   async function loadStudentPhotoDataUrl(cedula) {
     if (!cedula) return null;
     try {
-      const resp = await fetch(`./assets/fotos/${cedula}.jpg`);
-      if (!resp.ok) return null;
-      const blob = await resp.blob();
-      return await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(blob);
-      });
+      const ds = global.ITVEC?.dataService;
+      if (ds && typeof ds.fetchPrivatePhoto === 'function') {
+        const mediaUrl = await ds.fetchPrivatePhoto(cedula);
+        if (!mediaUrl) return null;
+        if (mediaUrl.startsWith('data:')) return mediaUrl;
+        const resp = await fetch(mediaUrl);
+        if (!resp.ok) return null;
+        const blob = await resp.blob();
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      }
+      return null;
     } catch {
       return null;
     }
@@ -299,7 +306,7 @@
   /**
    * Bloque oficial de firmas institucionales (Director ITVEC + Coordinación Académica ITVEC)
    */
-  function drawSignaturesBlock(doc, marginX, y, contentW, pageHeight) {
+  function drawSignaturesBlock(doc, marginX, y, contentW, pageHeight, sigsOverride) {
     const blockH = 19.5;
     let startY = y + 3.2;
     if (startY + blockH > pageHeight - 13.5) {
@@ -307,7 +314,7 @@
       startY = 26;
     }
 
-    const sigs = global.ITVEC?.signatureAssets || {};
+    const sigs = sigsOverride || {};
     const items = [
       sigs.director || { name: 'Camilo A. Chinchilla F.', title: 'DIRECTOR ITVEC' },
       sigs.coord || { name: 'Camila Yepes H.', title: 'COORDINACIÓN ACADÉMICA ITVEC' },
@@ -1520,7 +1527,8 @@
     doc.text(noteLines, marginX + 6, refY + 3.5);
 
     // 10. FIRMAS INSTITUCIONALES OFICIALES (Director + Coordinación Académica)
-    drawSignaturesBlock(doc, marginX, y + bibBoxH, contentW, pageHeight);
+    const privateSigs = (await global.ITVEC?.dataService?.fetchPrivateSignatures?.()) || null;
+    drawSignaturesBlock(doc, marginX, y + bibBoxH, contentW, pageHeight, privateSigs);
 
     // =========================================================================
     // PIE DE PÁGINA INSTITUCIONAL EN TODAS LAS PÁGINAS
@@ -1903,7 +1911,8 @@
     doc.text(`— ${biblical.ref} · Instituto Teológico VEC`, marginX + 5, bibY + 5.8 + vLines.length * 3.6);
 
     // Firmas institucionales oficiales
-    drawSignaturesBlock(doc, marginX, bibY + bH + 2, contentW, pageHeight);
+    const privateSigs = (await global.ITVEC?.dataService?.fetchPrivateSignatures?.()) || null;
+    drawSignaturesBlock(doc, marginX, bibY + bH + 2, contentW, pageHeight, privateSigs);
 
     const totalPages = doc.getNumberOfPages();
     for (let p = 1; p <= totalPages; p += 1) {
@@ -2941,7 +2950,8 @@
     doc.text(nLines, marginX + 6, refY + 3.5);
 
     // FIRMAS OFICIALES ITVEC
-    drawSignaturesBlock(doc, marginX, y + bibBoxH, contentW, pageHeight);
+    const privateSigs = (await global.ITVEC?.dataService?.fetchPrivateSignatures?.()) || null;
+    drawSignaturesBlock(doc, marginX, y + bibBoxH, contentW, pageHeight, privateSigs);
 
     const totalPages = doc.getNumberOfPages();
     for (let p = 1; p <= totalPages; p += 1) {
