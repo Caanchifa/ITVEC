@@ -87,12 +87,43 @@
   ></script>
 
   <!-- Estilos personalizados y @media print -->
-  <link rel="stylesheet" href="./css/styles.css?v=20261211184042" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261211193401" />
 </head>
 <body class="min-h-screen antialiased">
 
   <!-- Toast de notificaciones -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
+
+  <!-- Marca de agua dinámica discreta (trazabilidad anti-captura para Estudiantes y Profesores) -->
+  <div id="privacy-watermark" class="privacy-watermark hidden no-print" aria-hidden="true"></div>
+
+  <!-- Cortina de privacidad automática al perder foco o detectar intento de captura -->
+  <div
+    id="privacy-shield-overlay"
+    class="privacy-shield-overlay hidden no-print"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="privacy-shield-title"
+  >
+    <div class="max-w-sm w-full mx-4 rounded-2xl bg-white/95 text-slate-900 p-6 shadow-2xl border border-slate-200 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-itvec-navy mx-auto flex items-center justify-center mb-3">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      </div>
+      <h3 id="privacy-shield-title" class="text-base font-extrabold text-itvec-navy">Contenido Protegido — ITVEC</h3>
+      <p id="privacy-shield-msg" class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+        La información académica se oculta automáticamente al cambiar de ventana o abrir herramientas de captura.
+      </p>
+      <button
+        id="btn-resume-privacy-shield"
+        type="button"
+        class="mt-4 w-full py-2.5 px-4 rounded-xl bg-itvec-navy hover:bg-itvec-navyLight text-white text-xs font-bold shadow-sm transition cursor-pointer"
+      >
+        Volver al portal
+      </button>
+    </div>
+  </div>
 
   <!-- =====================================================================
        VISTA 1: INICIO DE SESIÓN (RF-01)
@@ -2058,10 +2089,10 @@
   </div>
 
   <!-- Scripts de la aplicación (Modo Producción Supabase: sin datos locales expuestos — RF-08) -->
-  <script src="./js/logoAsset.js?v=20261211184042"></script>
-  <script src="./js/normalizer.js?v=20261211184042"></script>
-  <script src="./js/dataService.js?v=20261211184042"></script>
-  <script src="./js/pdfGenerator.js?v=20261211184042"></script>
-  <script src="./js/app.js?v=20261211184042"></script>
+  <script src="./js/logoAsset.js?v=20261211193401"></script>
+  <script src="./js/normalizer.js?v=20261211193401"></script>
+  <script src="./js/dataService.js?v=20261211193401"></script>
+  <script src="./js/pdfGenerator.js?v=20261211193401"></script>
+  <script src="./js/app.js?v=20261211193401"></script>
 </body>
 </html>

@@ -42,6 +42,10 @@
     idleIntervalId: null,
     idleWarningOpen: false,
     logoutInProgress: false,
+    privacyShieldLockedUntil: 0,
+    privacyShieldSuspendedUntil: 0,
+    privacyWatermarkTimerId: null,
+    privacyListenersBound: false,
     role: 'estudiante',
     selectedLoginProfile: 'estudiante',
     student: null,
@@ -499,6 +503,203 @@
     clearPersistedActivity();
   }
 
+  // ===========================================================================
+  // PROTECCIÓN ANTI-CAPTURA Y PRIVACIDAD DE PANTALLA (SOLO ESTUDIANTES Y DOCENTES)
+  // ===========================================================================
+  function isPrivacyGuardEnforced() {
+    return Boolean(state.isAuthenticated && !state.isAdmin && !state.mustChangePassword);
+  }
+
+  function formatWatermarkStamp() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+
+  function renderPrivacyWatermark() {
+    const wm = document.getElementById('privacy-watermark');
+    if (!wm) return;
+    if (!isPrivacyGuardEnforced()) {
+      wm.classList.add('hidden');
+      wm.textContent = '';
+      return;
+    }
+    const account = state.authAccount || state.student || state.teacher || {};
+    const name = String(account.nombreCompleto || 'Usuario ITVEC').trim();
+    const code = String(account.cedula || account.codigoAcceso || '').trim();
+    const label = `CONFIDENCIAL ITVEC · ${name}${code ? ` · C.C. ${code}` : ''} · ${formatWatermarkStamp()}`;
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < 18; i += 1) {
+      const span = document.createElement('span');
+      span.className = 'privacy-watermark-item';
+      span.textContent = label;
+      frag.appendChild(span);
+    }
+    wm.textContent = '';
+    wm.appendChild(frag);
+    wm.classList.remove('hidden');
+  }
+
+  function showPrivacyShield(customMessage, lockMs = 0) {
+    if (!isPrivacyGuardEnforced()) return;
+    if (lockMs <= 0 && Date.now() < state.privacyShieldSuspendedUntil) return;
+    const overlay = document.getElementById('privacy-shield-overlay');
+    const msgEl = document.getElementById('privacy-shield-msg');
+    if (msgEl) {
+      msgEl.textContent =
+        customMessage ||
+        'La información académica se oculta automáticamente al cambiar de ventana o abrir herramientas de captura.';
+    }
+    if (lockMs > 0) {
+      state.privacyShieldLockedUntil = Math.max(state.privacyShieldLockedUntil, Date.now() + lockMs);
+    }
+    document.body.classList.add('privacy-shield-active');
+    overlay?.classList.remove('hidden');
+  }
+
+  function hidePrivacyShield(force = false) {
+    if (!force && Date.now() < state.privacyShieldLockedUntil) return;
+    state.privacyShieldLockedUntil = 0;
+    document.body.classList.remove('privacy-shield-active');
+    document.getElementById('privacy-shield-overlay')?.classList.add('hidden');
+  }
+
+  function suspendPrivacyShieldTemporarily(ms = 4000) {
+    state.privacyShieldSuspendedUntil = Date.now() + ms;
+    hidePrivacyShield(true);
+  }
+
+  function enablePrivacyGuard() {
+    if (!isPrivacyGuardEnforced()) {
+      disablePrivacyGuard();
+      return;
+    }
+    document.body.classList.add('privacy-protected');
+    renderPrivacyWatermark();
+    if (state.privacyWatermarkTimerId !== null) {
+      clearInterval(state.privacyWatermarkTimerId);
+    }
+    state.privacyWatermarkTimerId = setInterval(renderPrivacyWatermark, 60000);
+  }
+
+  function disablePrivacyGuard() {
+    document.body.classList.remove('privacy-protected', 'privacy-shield-active');
+    hidePrivacyShield(true);
+    const wm = document.getElementById('privacy-watermark');
+    if (wm) {
+      wm.classList.add('hidden');
+      wm.textContent = '';
+    }
+    if (state.privacyWatermarkTimerId !== null) {
+      clearInterval(state.privacyWatermarkTimerId);
+      state.privacyWatermarkTimerId = null;
+    }
+  }
+
+  function isEditableTarget(target) {
+    if (!target || !target.tagName) return false;
+    const tag = target.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+  }
+
+  function handleScreenshotAttempt(e) {
+    if (!isPrivacyGuardEnforced()) return;
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    showPrivacyShield(
+      'Las capturas de pantalla están restringidas para proteger la privacidad de tu información académica.',
+      2500
+    );
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText('').catch(() => {});
+    }
+    showToast('Las capturas de pantalla están restringidas por privacidad académica.', 'info');
+  }
+
+  function bindPrivacyGuardListeners() {
+    if (state.privacyListenersBound) return;
+    state.privacyListenersBound = true;
+
+    const resumeBtn = document.getElementById('btn-resume-privacy-shield');
+    resumeBtn?.addEventListener('click', () => {
+      hidePrivacyShield(true);
+      recordUserActivity();
+    });
+
+    global.addEventListener('blur', () => {
+      if (!isPrivacyGuardEnforced()) return;
+      showPrivacyShield();
+    });
+
+    global.addEventListener('focus', () => {
+      if (!isPrivacyGuardEnforced()) return;
+      hidePrivacyShield(false);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!isPrivacyGuardEnforced()) return;
+      if (document.hidden) {
+        showPrivacyShield();
+      } else if (document.hasFocus()) {
+        hidePrivacyShield(false);
+      }
+    });
+
+    global.addEventListener('beforeprint', () => {
+      suspendPrivacyShieldTemporarily(15000);
+    });
+
+    global.addEventListener('afterprint', () => {
+      state.privacyShieldSuspendedUntil = 0;
+    });
+
+    document.addEventListener('contextmenu', (e) => {
+      if (!isPrivacyGuardEnforced() || isEditableTarget(e.target)) return;
+      e.preventDefault();
+    });
+
+    document.addEventListener('dragstart', (e) => {
+      if (!isPrivacyGuardEnforced()) return;
+      e.preventDefault();
+    });
+
+    document.addEventListener('copy', (e) => {
+      if (!isPrivacyGuardEnforced() || isEditableTarget(e.target)) return;
+      e.preventDefault();
+      showToast('La copia directa del contenido académico está restringida. Usa el botón Descargar PDF.', 'info');
+    });
+
+    global.addEventListener('keydown', (e) => {
+      if (!isPrivacyGuardEnforced()) return;
+      const key = String(e.key || '').toLowerCase();
+      const hasCtrl = e.ctrlKey || e.metaKey;
+
+      if (key === 'printscreen') {
+        handleScreenshotAttempt(e);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (key === 's' || key === '3' || key === '4' || key === '5')) {
+        handleScreenshotAttempt(e);
+        return;
+      }
+      if (hasCtrl && (key === 's' || key === 'u')) {
+        e.preventDefault();
+        return;
+      }
+      if (hasCtrl && key === 'c' && !isEditableTarget(e.target)) {
+        e.preventDefault();
+        showToast('La copia directa del contenido académico está restringida. Usa el botón Descargar PDF.', 'info');
+      }
+    });
+
+    global.addEventListener('keyup', (e) => {
+      if (!isPrivacyGuardEnforced()) return;
+      if (String(e.key || '').toLowerCase() === 'printscreen') {
+        handleScreenshotAttempt(e);
+      }
+    });
+  }
+
   async function loadPrintSignatures() {
     try {
       const sigs = await fetchPrivateSignatures();
@@ -531,6 +732,7 @@
     if (state.logoutInProgress) return;
     state.logoutInProgress = true;
     stopIdleMonitor();
+    disablePrivacyGuard();
     clearPrintSignatures();
     clearPrivateMediaCache();
     try {
@@ -610,6 +812,7 @@
   async function init() {
     renderDemoCredentials();
     bindEvents();
+    bindPrivacyGuardListeners();
 
     const existing = await restoreSession();
     if (existing) {
@@ -1477,6 +1680,7 @@
           return;
         }
         el.btnDownloadPdf.disabled = true;
+        suspendPrivacyShieldTemporarily(5000);
         try {
           await generateTeacherPdf({
             teacher: state.teacher,
@@ -1505,6 +1709,7 @@
         return;
       }
       el.btnDownloadPdf.disabled = true;
+      suspendPrivacyShieldTemporarily(5000);
       try {
         const targetSemNum = resolvePdfSemesterNumber();
         const scopeLabel = getActiveScopeLabel();
@@ -1541,6 +1746,7 @@
     el.btnDownloadHistoryPdf?.addEventListener('click', async () => {
       if (!state.student || state.allRecords.length === 0) return;
       el.btnDownloadHistoryPdf.disabled = true;
+      suspendPrivacyShieldTemporarily(5000);
       try {
         await generateFullHistoryPdf({
           student: state.student,
@@ -1558,6 +1764,7 @@
     });
 
     el.btnPrint.addEventListener('click', () => {
+      suspendPrivacyShieldTemporarily(15000);
       updatePrintMetadata();
       logPortalActivity(
         'imprimir',
@@ -2787,6 +2994,7 @@
     renderTeacherView();
     loadPrintSignatures();
     showDashboardOnly();
+    enablePrivacyGuard();
     ensureRecoveryEmailBanner();
   }
 
@@ -4234,6 +4442,7 @@
     el.loginView.classList.add('hidden');
     el.dashboardView.classList.add('hidden');
     el.passwordChangeView.classList.remove('hidden');
+    disablePrivacyGuard();
 
     const account = state.authAccount || state.student;
     el.pwdStudentName.textContent = account?.nombreCompleto || '';
@@ -4299,6 +4508,7 @@
     el.loginView.classList.add('hidden');
     el.passwordChangeView.classList.add('hidden');
     el.dashboardView.classList.remove('hidden');
+    enablePrivacyGuard();
   }
 
   async function ensureCohortAveragesLoaded() {
@@ -4360,6 +4570,7 @@
 
     showDashboardOnly();
     loadPrintSignatures();
+    enablePrivacyGuard();
     ensureRecoveryEmailBanner();
   }
 

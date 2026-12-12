@@ -108,6 +108,88 @@ input[type="password"]::-ms-clear {
 }
 
 /* ==========================================================================
+   Protección Anti-Captura / Privacidad de Pantalla (Estudiantes y Profesores)
+   ========================================================================== */
+body.privacy-protected {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body.privacy-protected input,
+body.privacy-protected textarea,
+body.privacy-protected select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body.privacy-protected img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+body.privacy-shield-active #dashboard-view {
+  filter: blur(20px);
+  opacity: 0.08;
+  transition: filter 0.06s ease, opacity 0.06s ease;
+}
+
+.privacy-shield-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.84);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.privacy-shield-overlay.hidden {
+  display: none;
+}
+
+.privacy-watermark {
+  position: fixed;
+  inset: -10vh -10vw;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 88px 36px;
+  align-content: space-around;
+  justify-items: center;
+  padding: 24px;
+}
+
+.privacy-watermark.hidden {
+  display: none;
+}
+
+.privacy-watermark-item {
+  transform: rotate(-24deg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(30, 58, 138, 0.07);
+  white-space: nowrap;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .privacy-watermark {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 72px 20px;
+  }
+  .privacy-watermark-item {
+    font-size: 9.5px;
+  }
+}
+
+/* ==========================================================================
    Estilos dedicados para Impresión Oficial / Boletín (RNF-03)
    ========================================================================== */
 .print-only {
@@ -134,8 +216,15 @@ input[type="password"]::-ms-clear {
   #filters-section,
   #charts-section,
   #top-navbar,
-  #toast-container {
+  #toast-container,
+  #privacy-shield-overlay,
+  #privacy-watermark {
     display: none !important;
+  }
+
+  body.privacy-shield-active #dashboard-view {
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .print-only {
